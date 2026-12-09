@@ -1,9 +1,11 @@
+import 'package:maleva/features/transaction/salesorder/add/bloc/boat_or_berth.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/salesorderadd_state.dart';
 
 /// The Java `SaleOrderDTO` for the save: the order as loaded, with this form's fields on
 /// top. Fields the form does not show (loading/off boarding officers, PO flags, Remarks1,
 /// ...) go back as they were; the React form's forwarding rows are not sent, so they stay.
-Map<String, dynamic> saleOrderSaveBody(SalesOrderAddLoaded s, {required int companyId, required int employeeId}) {
+Map<String, dynamic> saleOrderSaveBody(SalesOrderAddLoaded s,
+    {required int companyId, required int employeeId, Map<String, dynamic>? seaFreight}) {
   String? at(bool ticked, String value) => ticked ? _isoDateTime(value) : null;
   int? idOrNull(int id) => id == 0 ? null : id;
 
@@ -59,6 +61,16 @@ Map<String, dynamic> saleOrderSaveBody(SalesOrderAddLoaded s, {required int comp
     'etb': at(s.checkBoxValueLETB, s.dtpLETBdate),
     'etd': at(s.checkBoxValueLETD, s.dtpLETDdate),
     'flighTime': at(s.checkBoxValueFlightTime, s.dtpFlightTimedate),
+    // Berth or Boat per side; a boat name is kept only for BOAT (web: model/boatOrBerth.ts)
+    'loadBy': s.loadBy,
+    'boatName': boatNameToSave(s.loadBy, s.boatName),
+    'offLoadBy': s.offLoadBy,
+    'offBoatName': boatNameToSave(s.offLoadBy, s.offBoatName),
+    // Vessel Status per side (web: VESSEL_STATUS_OPTIONS)
+    'loadVesselStatus': s.loadVesselStatus,
+    'offVesselStatus': s.offVesselStatus,
+    // Clearance Date, yyyy-MM-dd ('' clears it)
+    'clearanceDate': s.clearanceDate,
     'oeta': at(s.checkBoxValueOETA, s.dtpOETAdate),
     'oetb': at(s.checkBoxValueOETB, s.dtpOETBdate),
     'oetd': at(s.checkBoxValueOETD, s.dtpOETDdate),
@@ -146,6 +158,8 @@ Map<String, dynamic> saleOrderSaveBody(SalesOrderAddLoaded s, {required int comp
         s.productViewList[i].toJava(
             itemMasterRefId: i < s.productIds.length ? s.productIds[i] : s.productViewList[i].ItemMasterRefId)
     ],
+    // sea freight jobs only (change sea-freight-fcl-lcl); other jobs send what they sent before
+    if (seaFreight != null) 'seaFreight': seaFreight,
   };
 }
 

@@ -1,0 +1,6 @@
+- [x] 1. `core/zb_paper/zb_paper_api.dart`: `ZbPaperFields`, `ZbPaperCheck` read from Java; `check`, `saveFields`, `pdf`
+- [x] 2. `core/zb_paper/zb_paper_form.dart`: the typed fields, validation, save body, dirty, why Print is off
+- [x] 3. `features/zb_paper/zb_paper_sheet.dart`: the sheet (missing / warnings, facts, fields, Save fields, Print)
+- [x] 4. Sale order form: "ZB paper" button on a saved job; API registered in `auth_injection.dart`
+- [x] 5. Tests: API, form rules, sheet; `flutter analyze`
+- [ ] 6. Owner: device test - open on a Westport and a Northport job, save fields, print

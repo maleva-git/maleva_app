@@ -1,0 +1,8 @@
+- [x] 1 API + models (Java fields), DI
+- [x] 2 Pure text / checks + unit test (`test/features/purchase_requests`)
+- [x] 3 List, form, detail pages and action sheets
+- [x] 4 Side menu tile, routes, role 1900 home, notice routing
+- [x] 5 `flutter analyze` on the changed files (no new issue) and the unit tests
+- [x] 5b PDF from the phone for documents and the bill (`purchase_file_picker.dart`)
+- [x] 5c Item vendor = pick from the Supplier Master (`/api/suppliers/combo`), optional; a name not in the master can be typed (owner 2026-11-13)
+- [ ] 6 Owner: device test (camera, upload, push opening the page) after the backend + SQL pr1-01 are in

@@ -156,15 +156,14 @@ abstract final class AppTheme {
   }
 }
 
-/// Wraps a Planning or RTI screen in the shared theme, following the device's light or dark mode.
+/// Wraps a shared screen (Planning, RTI, Warehouse Stock, ...) in the shared theme. Always the light one: white and
+/// blue, as the rest of the app, even when the phone is in dark mode (owner 2026-11-24: the dark navy/black screens
+/// looked bad next to the white app). [AppTheme.dark] stays for a later app-wide dark mode, if ever wanted.
 class MalevaThemeScope extends StatelessWidget {
   const MalevaThemeScope({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    return Theme(data: dark ? AppTheme.dark() : AppTheme.light(), child: child);
-  }
+  Widget build(BuildContext context) => Theme(data: AppTheme.light(), child: child);
 }

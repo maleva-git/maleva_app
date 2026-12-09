@@ -12,11 +12,12 @@ import '../data/ceo_super_reports_api.dart';
 import 'ceo_details_sheet.dart';
 import 'ceo_tab_kit.dart';
 import 'ceo_widgets.dart';
+import 'ceo_look.dart';
 
 /// Loads [load] for the current key and shows loading, the message with Retry, or [builder]; pull to refresh
 /// asks again. A new key (another period) loads again.
-class _Loader<T> extends StatefulWidget {
-  const _Loader({super.key, required this.keyOf, required this.load, required this.builder, this.header});
+class CeoLoader<T> extends StatefulWidget {
+  const CeoLoader({super.key, required this.keyOf, required this.load, required this.builder, this.header});
 
   final String Function(BuildContext context) keyOf;
   final Future<T> Function(BuildContext context) load;
@@ -24,10 +25,10 @@ class _Loader<T> extends StatefulWidget {
   final Widget? header;
 
   @override
-  State<_Loader<T>> createState() => _LoaderState<T>();
+  State<CeoLoader<T>> createState() => _CeoLoaderState<T>();
 }
 
-class _LoaderState<T> extends State<_Loader<T>> {
+class _CeoLoaderState<T> extends State<CeoLoader<T>> {
   String? _key;
   Future<T>? _future;
 
@@ -102,7 +103,7 @@ class CeoForwardingTab extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => _Loader<CeoForwarding>(
+  Widget build(BuildContext context) => CeoLoader<CeoForwarding>(
         header: const CeoPeriodBar(),
         keyOf: (c) => c.read<CeoDashboardCubit>().range.toString(),
         load: (c) {
@@ -211,7 +212,7 @@ class _CeoPerformanceTabState extends State<CeoPerformanceTab> {
   Widget build(BuildContext context) {
     final today = context.read<CeoDashboardCubit>().today;
     final month = _month(today);
-    return _Loader<CeoLeaderboard>(
+    return CeoLoader<CeoLeaderboard>(
       key: ValueKey(_lastMonth),
       header: Padding(
         padding: const EdgeInsets.only(bottom: 10),
@@ -242,7 +243,7 @@ class _CeoPerformanceTabState extends State<CeoPerformanceTab> {
             ],
           ),
           const SizedBox(height: 12),
-          AccentPanel(
+          CeoPanel(
             title: 'Leaderboard',
             subtitle: 'Most sales first',
             icon: Icons.emoji_events_rounded,
@@ -293,7 +294,7 @@ class CeoDriverSalaryTab extends StatelessWidget {
   final int companyId;
 
   @override
-  Widget build(BuildContext context) => _Loader<List<CeoRtiRow>>(
+  Widget build(BuildContext context) => CeoLoader<List<CeoRtiRow>>(
         header: const CeoPeriodBar(),
         keyOf: (c) => c.read<CeoDashboardCubit>().range.toString(),
         load: (c) {
@@ -334,7 +335,7 @@ class CeoDriverSalaryTab extends StatelessWidget {
                   color: _rtiAccent.strong),
             ]),
             const SizedBox(height: 12),
-            AccentPanel(
+            CeoPanel(
               title: 'By driver',
               subtitle: 'Most RTIs first · tap for the breakdown',
               icon: Icons.person_pin_circle_rounded,

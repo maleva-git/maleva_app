@@ -1,3 +1,4 @@
+import 'package:maleva/features/planning/data/planning_board_stops.dart';
 import 'package:maleva/features/planning/data/planning_repository.dart';
 import 'package:maleva/features/planning/models/fleet_options.dart';
 import 'package:maleva/features/planning/models/plan_line.dart';
@@ -24,6 +25,7 @@ class FakeRtiFromPlanning implements RtiFromPlanning {
 }
 
 MockPlanningRepository stubbedRepo({Set<String> actions = const {'VIEW', 'CREATE', 'EDIT', 'DELETE'}}) {
+  registerFallbackValue(<Map<String, dynamic>>[]); // for saveBoardStops(any())
   final repo = MockPlanningRepository();
   when(() => repo.companyId).thenReturn(6);
   when(() => repo.userId).thenReturn(15);
@@ -36,6 +38,12 @@ MockPlanningRepository stubbedRepo({Set<String> actions = const {'VIEW', 'CREATE
   when(() => repo.employees()).thenAnswer((_) async => const [EmployeeOption(12, 'SITI')]);
   when(() => repo.nextNumber()).thenAnswer((_) async => 'PL000000783');
   when(() => repo.rtiStatus(any())).thenAnswer((_) async => const []);
+  // Every save of a plan with an id now reaches the Truck Location Board (to clear old
+  // places); by default the board has nothing to do.
+  when(() => repo.saveBoardStops(any(), planningId: any(named: 'planningId')))
+      .thenAnswer((_) async => const BoardStopsResult());
+  // ORIGIN's start places (yesterday's plan DEST): none by default.
+  when(() => repo.startPlaces(any())).thenAnswer((_) async => const {});
   return repo;
 }
 

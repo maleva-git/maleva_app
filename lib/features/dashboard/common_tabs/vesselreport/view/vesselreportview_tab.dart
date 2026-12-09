@@ -17,6 +17,7 @@ import 'package:maleva/core/network/legacy_api_repository.dart';
 import 'package:maleva/core/di/injection.dart';
 import 'package:maleva/core/utils/toast.dart';
 import 'package:maleva/core/utils/dialog_helper.dart';
+import 'boarding_vsl_view.dart';
 
 class VesselReportPage extends StatelessWidget {
   const VesselReportPage({super.key});
@@ -51,6 +52,16 @@ class _VesselReportViewState extends State<_VesselReportView> {
   final TextEditingController _txtPort    = TextEditingController();
   final TextEditingController _txtRemarks = TextEditingController();
   bool _isPlanToday = true;
+
+  // The boarding officer list keeps the last rows it had (change boarding-vsl-officer-view, owner 2026-11-19): a
+  // failed load or a refresh after a status change must not look like "no jobs", nor jump the list to the top.
+  List<Map<String, dynamic>> _lastRows = const [];
+  bool? _lastRowsToday;
+
+  /// The officer's ports the last load asked for (comma separated; empty = none set in Employee Master).
+  String? _lastPorts;
+  String? _loadError;
+  DateTime? _errorAt;
 
   @override
   void dispose() {
@@ -135,6 +146,44 @@ class _VesselReportViewState extends State<_VesselReportView> {
         final vesselList = state is VesselLoadedState
             ? state.vesselList
             : <Map<String, dynamic>>[];
+
+        // A boarding user gets the officer list (change boarding-vsl-officer-view); the other dashboards keep this one.
+        if (WorkJobs.current().isBoarding) {
+          if (state is VesselLoadedState) {
+            _lastRows = state.vesselList;
+            _lastRowsToday = state.isPlanToday;
+            _lastPorts = state.searchText;
+            _loadError = null;
+          } else if (state is VesselErrorState) {
+            _loadError = state.errorMessage;
+            _errorAt = DateTime.now();
+          }
+          // rows of the other day (Today / Tomorrow) are not shown while that day loads
+          final rowsFit = _lastRowsToday == _isPlanToday;
+          final rows = rowsFit ? _lastRows : const <Map<String, dynamic>>[];
+          return BoardingVslView(
+            rows: rows,
+            loading: isLoading && rows.isEmpty,
+            refreshing: isLoading && rows.isNotEmpty,
+            error: _loadError,
+            errorAt: _errorAt,
+            ports: _lastPorts,
+            isPlanToday: _isPlanToday,
+            onDay: (today) {
+              setState(() => _isPlanToday = today);
+              bloc.add(LoadVesselDataEvent(type: today ? 0 : 1));
+            },
+            onReload: () => bloc.add(LoadVesselDataEvent(type: _isPlanToday ? 0 : 1)),
+            onEdit: (row) => _VesselCard(
+              index: 0,
+              vesselName: row['loadingVesselName']?.toString() ?? '',
+              jobNo: row['jobNo']?.toString() ?? '',
+              isTablet: isTablet,
+              itemData: row,
+              isPlanToday: _isPlanToday,
+            )._showVesselEditSheet(context),
+          );
+        }
 
         return Container(
           color: const Color(0xFFF4F6FF),

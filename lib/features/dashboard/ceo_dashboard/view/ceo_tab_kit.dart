@@ -9,6 +9,7 @@ import 'package:maleva/features/dashboard/admin_dashboard/overview/view/overview
 import '../bloc/ceo_dashboard_cubit.dart';
 import '../data/ceo_analytics_models.dart';
 import '../data/ceo_period.dart';
+import 'ceo_look.dart';
 import 'ceo_widgets.dart';
 
 /// The pieces every CEO report tab shares (change `ceo-analytics-dashboard`, app tabs 2026-10-17): the
@@ -128,21 +129,26 @@ class CeoChips extends StatelessWidget {
   final List<IconData>? icons;
 
   @override
+  /// The web `SegmentTabs`: the options in a grey track, the chosen one white with [color] text.
   Widget build(BuildContext context) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          for (var i = 0; i < options.length; i++)
-            Padding(
-              padding: EdgeInsets.only(right: i == options.length - 1 ? 0 : 6),
-              child: _Chip(
-                label: options[i],
-                icon: icons == null || i >= icons!.length ? null : icons![i],
-                selected: i == selected,
-                color: color,
-                onTap: () => onChanged(i),
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(color: CeoLook.slate100, borderRadius: BorderRadius.circular(11)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (var i = 0; i < options.length; i++)
+              Padding(
+                padding: EdgeInsets.only(right: i == options.length - 1 ? 0 : 2),
+                child: _Chip(
+                  label: options[i],
+                  icon: icons == null || i >= icons!.length ? null : icons![i],
+                  selected: i == selected,
+                  color: color,
+                  onTap: () => onChanged(i),
+                ),
               ),
-            ),
-        ]),
+          ]),
+        ),
       );
 }
 
@@ -157,26 +163,25 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : const Color(0xFF1A2E5A);
+    final fg = selected ? color : CeoLook.slate500;
     return Material(
-      color: selected ? color : AppTokens.surfaceCard,
-      borderRadius: BorderRadius.circular(999),
+      color: selected ? Colors.white : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: selected ? color : AppTokens.surfaceBorder),
+            borderRadius: BorderRadius.circular(8),
             boxShadow: selected
-                ? [BoxShadow(color: color.withValues(alpha: 0.28), blurRadius: 8, offset: const Offset(0, 3))]
+                ? [BoxShadow(color: CeoLook.slate900.withValues(alpha: 0.08), blurRadius: 3, offset: const Offset(0, 1))]
                 : null,
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 5)],
-            Text(label, style: AppTypography.bodySmall(color: fg, fontWeight: FontWeight.w700)),
+            if (icon != null) ...[Icon(icon, size: 13, color: fg), const SizedBox(width: 5)],
+            Text(label, style: AppTypography.badgeText(color: fg, fontWeight: FontWeight.w800)),
           ]),
         ),
       ),
@@ -184,8 +189,8 @@ class _Chip extends StatelessWidget {
   }
 }
 
-/// The coloured card on top of a report tab: icon, title and line, the big number and up to three
-/// small facts.
+/// The number card on top of a report tab, as the web cards: white, a thin colour bar beside the title, the big
+/// number in dark slate, the line under it in the area's colour, and up to three small facts in grey boxes.
 class CeoHero extends StatelessWidget {
   const CeoHero({
     super.key,
@@ -197,6 +202,7 @@ class CeoHero extends StatelessWidget {
     this.sub,
     this.facts = const [],
     this.trailing,
+    this.chart,
   });
 
   final String title;
@@ -208,76 +214,73 @@ class CeoHero extends StatelessWidget {
   final List<(String, String)> facts;
   final Widget? trailing;
 
+  /// A small trend chart under the number (the 12 months, the days).
+  final Widget? chart;
+
   @override
   Widget build(BuildContext context) => Container(
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-              colors: [accent.start, accent.strong], begin: Alignment.topLeft, end: Alignment.bottomRight),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [BoxShadow(color: accent.end.withValues(alpha: 0.35), blurRadius: 16, offset: const Offset(0, 7))],
-        ),
-        child: Stack(children: [
-          Positioned(
-            right: -30,
-            top: -40,
-            child: Container(
-              width: 140,
-              height: 140,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.09)),
+        decoration: CeoLook.card(),
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(color: accent.soft, borderRadius: BorderRadius.circular(9)),
+              child: Icon(icon, size: 16, color: accent.strong),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration:
-                      BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)),
-                  child: Icon(icon, size: 19, color: Colors.white),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.bodySmall(color: Colors.white, fontWeight: FontWeight.w800)),
-                    if (subtitle != null)
-                      Text(subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.badgeText(
-                              color: Colors.white.withValues(alpha: 0.85), fontWeight: FontWeight.w500)),
-                  ]),
-                ),
-                if (trailing != null) trailing!,
-              ]),
-              const SizedBox(height: 12),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(value,
-                    maxLines: 1, style: AppTypography.display(color: Colors.white, fontWeight: FontWeight.w800)),
-              ),
-              if (sub != null)
-                Text(sub!,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title.toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.bodySmall(color: Colors.white.withValues(alpha: 0.9), fontWeight: FontWeight.w600)),
-              if (facts.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Row(children: [
-                  for (var i = 0; i < facts.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    Expanded(child: _HeroFact(label: facts[i].$1, value: facts[i].$2)),
-                  ],
-                ]),
+                    style: AppTypography.badgeText(color: CeoLook.slate500, fontWeight: FontWeight.w900)
+                        .copyWith(letterSpacing: 0.8)),
+                if (subtitle != null)
+                  Text(subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.badgeText(color: CeoLook.slate400, fontWeight: FontWeight.w500)),
+              ]),
+            ),
+            if (trailing != null) trailing!,
+          ]),
+          const SizedBox(height: 10),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 4,
+              height: 30,
+              margin: const EdgeInsets.only(top: 3, right: 9),
+              decoration: BoxDecoration(color: accent.end, borderRadius: BorderRadius.circular(999)),
+            ),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(value,
+                      maxLines: 1, style: AppTypography.display(color: CeoLook.slate900, fontWeight: FontWeight.w900)),
+                ),
+                if (sub != null)
+                  Text(sub!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.bodySmall(color: accent.strong, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ]),
+          if (chart != null) ...[const SizedBox(height: 10), chart!],
+          if (facts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(children: [
+              for (var i = 0; i < facts.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(child: _HeroFact(label: facts[i].$1, value: facts[i].$2)),
               ],
             ]),
-          ),
+          ],
         ]),
       );
 }
@@ -291,23 +294,28 @@ class _HeroFact extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(
+          color: CeoLook.slate50,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: CeoLook.slate100),
+        ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label.toUpperCase(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTypography.badgeText(color: Colors.white.withValues(alpha: 0.8), fontWeight: FontWeight.w700)),
+              style: AppTypography.badgeText(color: CeoLook.slate400, fontWeight: FontWeight.w800)),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(value,
-                maxLines: 1, style: AppTypography.bodyLarge(color: Colors.white, fontWeight: FontWeight.w800)),
+                maxLines: 1, style: AppTypography.bodyLarge(color: CeoLook.slate900, fontWeight: FontWeight.w800)),
           ),
         ]),
       );
 }
 
-/// A card that is also a choice (the sale order periods): count, amount, and a coloured ring when chosen.
+/// A card that is also a choice (the sale order periods), as the web period buttons: white with a slate border;
+/// the chosen one gets a soft [color] fill, a [color] border and a ring.
 class CeoSelectCard extends StatelessWidget {
   const CeoSelectCard({
     super.key,
@@ -330,51 +338,46 @@ class CeoSelectCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: selected ? color : AppTokens.surfaceCard,
-        borderRadius: BorderRadius.circular(16),
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+            padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: selected ? color : color.withValues(alpha: 0.22)),
-              boxShadow: [
-                BoxShadow(
-                    color: (selected ? color : Colors.black).withValues(alpha: selected ? 0.3 : 0.04),
-                    blurRadius: selected ? 12 : 6,
-                    offset: const Offset(0, 4)),
-              ],
+              // the fill sits on the decoration so it covers the ring shadow
+              color: selected ? Color.alphaBlend(color.withValues(alpha: 0.07), Colors.white) : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: selected ? color : CeoLook.slate200, width: selected ? 1.5 : 1),
+              boxShadow: selected
+                  ? [BoxShadow(color: color.withValues(alpha: 0.22), blurRadius: 0, spreadRadius: 2.5)]
+                  : [BoxShadow(color: CeoLook.slate900.withValues(alpha: 0.03), blurRadius: 3, offset: const Offset(0, 1))],
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Icon(icon, size: 15, color: selected ? Colors.white : color),
-                const SizedBox(width: 6),
+                Icon(icon, size: 13, color: selected ? color : CeoLook.slate400),
+                const SizedBox(width: 5),
                 Expanded(
                   child: Text(label.toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.badgeText(color: selected ? Colors.white : color, fontWeight: FontWeight.w800)),
+                      style: AppTypography.badgeText(color: CeoLook.slate500, fontWeight: FontWeight.w900)),
                 ),
-                if (selected) const Icon(Icons.check_circle_rounded, size: 15, color: Colors.white),
+                if (selected) Icon(Icons.check_circle_rounded, size: 14, color: color),
               ]),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(value,
-                    maxLines: 1,
-                    style: AppTypography.heading1(
-                        color: selected ? Colors.white : AppTokens.textPrimary, fontWeight: FontWeight.w800)),
+                    maxLines: 1, style: AppTypography.heading1(color: CeoLook.slate900, fontWeight: FontWeight.w900)),
               ),
               Text(sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.badgeText(
-                      color: selected ? Colors.white.withValues(alpha: 0.9) : AppTokens.textMuted,
-                      fontWeight: FontWeight.w600)),
+                  style: AppTypography.badgeText(color: color, fontWeight: FontWeight.w700)),
             ]),
           ),
         ),

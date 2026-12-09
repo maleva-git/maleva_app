@@ -9,12 +9,15 @@ import '../ir_view_status.dart';
 import '../widgets/ir_feedback.dart';
 import '../widgets/ir_form_view.dart';
 
-/// New or edit incident report. Pops with `true` after a successful save so
-/// the list reloads.
+/// New or edit incident report. Pops with the message to show after a successful save
+/// (a photo upload problem included) so the list reloads.
 class IrFormPage extends StatelessWidget {
-  const IrFormPage({super.key, this.reportId, this.readOnly = false});
+  const IrFormPage({super.key, this.reportId, this.readOnly = false, this.driverId = 0});
 
   final int? reportId;
+
+  /// DriverMaster id of a driver login; 0 in the office app.
+  final int driverId;
 
   /// The user may view but not edit (no PageEdit on the menu entry).
   final bool readOnly;
@@ -27,7 +30,9 @@ class IrFormPage extends StatelessWidget {
           listenWhen: (previous, current) =>
               previous.submitStatus != current.submitStatus &&
               current.submitStatus == IrSubmitStatus.success,
-          listener: (context, state) => Navigator.of(context).pop(true),
+          listener: (context, state) => Navigator.of(context).pop(state.photoWarning == null
+              ? IrUiMessage('Incident report saved')
+              : IrUiMessage(state.photoWarning!, isError: true)),
         ),
         BlocListener<IrFormBloc, IrFormState>(
           listenWhen: (previous, current) =>
@@ -42,14 +47,14 @@ class IrFormPage extends StatelessWidget {
             backgroundColor: AppTokens.surfacePage,
             appBar: CustomGradientAppBar(title: _title(state), showBackButton: true),
             body: switch (state.loadStatus) {
-              IrViewStatus.success => IrFormView(state: state, readOnly: readOnly),
+              IrViewStatus.success => IrFormView(state: state, readOnly: readOnly, driverMode: driverId != 0),
               IrViewStatus.failure => IrMessageView(
                   icon: Icons.error_outline_rounded,
                   title: 'Could not open the incident report',
                   message: state.loadError,
                   actionLabel: 'Retry',
                   onAction: () =>
-                      context.read<IrFormBloc>().add(IrFormStarted(reportId: reportId)),
+                      context.read<IrFormBloc>().add(IrFormStarted(reportId: reportId, driverId: driverId)),
                 ),
               _ => const Center(child: CircularProgressIndicator()),
             },

@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:maleva/core/utils/app_globals.dart';
 import 'package:maleva/features/vessel_changes/push_route.dart' show isVesselPushType, localPayloadForPush;
 import 'package:maleva/features/dashboard/forwarding_agent_dashboard/push_route.dart' show rtiStopsTodayType;
+import 'package:maleva/features/berth_alarm/push_route.dart' show isBerthAlarmType, berthAlarmPayloadForPush;
 import 'dart:io' show File, Platform;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -48,6 +49,8 @@ class LocalNotificationService {
     await android?.createNotificationChannel(vesselQuietChannel);
     // the forwarding agent's 06:00 alarm (RTI_STOPS_TODAY): the 30-second tone, alarm volume
     await android?.createNotificationChannel(rtiAlarmChannel);
+    // the vessel berth alarm (VESSEL_BERTH_ALARM): the same tone on the alarm volume, its own channel
+    await android?.createNotificationChannel(berthAlarmChannel);
     // the earlier vessel channels (normal sound, then the alarm tone) are replaced by this one
     for (final old in AppGlobals.oldVesselChannelIds) {
       await android?.deleteNotificationChannel(old);
@@ -97,6 +100,47 @@ class LocalNotificationService {
     showBadge: true,
   );
 
+  /// The vessel berth alarm (owner 2026-11-24): the 30-second tone on the alarm volume, long vibration, maximum
+  /// importance, so it rings even when notification sounds are low.
+  static final AndroidNotificationChannel berthAlarmChannel = AndroidNotificationChannel(
+    AppGlobals.berthAlarmChannelId,
+    AppGlobals.berthAlarmChannelName,
+    description: AppGlobals.berthAlarmChannelDescription,
+    importance: Importance.max,
+    playSound: true,
+    sound: const RawResourceAndroidNotificationSound(AppGlobals.rtiAlarmSound),
+    audioAttributesUsage: AudioAttributesUsage.alarm,
+    enableVibration: true,
+    vibrationPattern: vesselVibration,
+    showBadge: true,
+  );
+
+  /// A push of the vessel berth alarm (`data['type']` = `VESSEL_BERTH_ALARM`).
+  static bool isBerthAlarmPush(Map<String, dynamic> data) => isBerthAlarmType(data['type']?.toString());
+
+  /// How the berth alarm is shown while the app is open: the alarm channel and tone, insistent (the tone repeats
+  /// until the notice is opened or swiped away), alarm category, shown on the lock screen.
+  static AndroidNotificationDetails berthAlarmDetails({StyleInformation? style}) => AndroidNotificationDetails(
+        AppGlobals.berthAlarmChannelId,
+        AppGlobals.berthAlarmChannelName,
+        channelDescription: AppGlobals.berthAlarmChannelDescription,
+        importance: Importance.max,
+        priority: Priority.max,
+        playSound: true,
+        sound: const RawResourceAndroidNotificationSound(AppGlobals.rtiAlarmSound),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        enableVibration: true,
+        vibrationPattern: vesselVibration,
+        category: AndroidNotificationCategory.alarm,
+        visibility: NotificationVisibility.public,
+        ticker: 'Vessel berthing soon',
+        additionalFlags: Int32List.fromList([insistentFlag]),
+        styleInformation: style,
+      );
+
+  /// The local notification payload: a berth alarm keeps its ring screen route, any other push as before.
+  static String payloadFor(Map<String, dynamic> data) => berthAlarmPayloadForPush(data) ?? localPayloadForPush(data);
+
   /// A push of the 06:00 morning notice (`data['type']` = `RTI_STOPS_TODAY`).
   static bool isRtiAlarmPush(Map<String, dynamic> data) => data['type']?.toString() == rtiStopsTodayType;
 
@@ -142,6 +186,9 @@ class LocalNotificationService {
   /// vibration) or the normal alert channel with [normalStyle].
   static AndroidNotificationDetails foregroundAndroidDetails(Map<String, dynamic> data,
       {required String body, StyleInformation? normalStyle}) {
+    if (isBerthAlarmPush(data)) {
+      return berthAlarmDetails(style: BigTextStyleInformation(body));
+    }
     if (isRtiAlarmPush(data)) {
       return rtiAlarmDetails(style: BigTextStyleInformation(body));
     }
@@ -278,8 +325,10 @@ class LocalNotificationService {
           presentAlert: true, // Present an alert when the notification is displayed and the application is in the foreground (only from iOS 10 onwards)
           presentBadge: false, // DO NOT present the badge number when the notification is displayed
           // the morning alarm plays its 30-second tone (rti_alarm.caf in the Runner bundle)
-          sound: isRtiAlarmPush(message.data) ? '${AppGlobals.rtiAlarmSound}.caf' : null,
-          interruptionLevel: isRtiAlarmPush(message.data) ? InterruptionLevel.timeSensitive : null,
+          sound: isRtiAlarmPush(message.data) || isBerthAlarmPush(message.data) ? '${AppGlobals.rtiAlarmSound}.caf' : null,
+          interruptionLevel: isRtiAlarmPush(message.data) || isBerthAlarmPush(message.data)
+              ? InterruptionLevel.timeSensitive
+              : null,
           presentSound: presentsSound(message.data), // Play a sound when the notification is displayed and the application is in the foreground (only from iOS 10 onwards)
           // vessel alerts: the iPhone's default notification sound (iOS vibrates only together with a sound;
           // with the ringer switch on silent it is vibration only); a quiet vessel push (Super Admins) has none
@@ -303,7 +352,7 @@ class LocalNotificationService {
           message.notification!.title,
           message.notification!.body,
           notificationDetails,
-          payload: localPayloadForPush(message.data),
+          payload: payloadFor(message.data),
         );
       } else {
         dynamic largeIconPath;
@@ -349,7 +398,7 @@ class LocalNotificationService {
           message.notification!.title,
           message.notification!.body,
           notificationDetails,
-          payload: localPayloadForPush(message.data),
+          payload: payloadFor(message.data),
         );
       }
     } on Exception catch (e) {

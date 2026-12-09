@@ -1,6 +1,7 @@
 import 'package:maleva/core/planning/planning_api.dart' show PlanSaveConflict;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:maleva/features/planning/data/js_values.dart';
+import 'package:maleva/features/planning/data/planning_board_stops.dart';
 import 'package:maleva/features/planning/bloc/plan_cubit_base.dart';
 import 'package:maleva/features/planning/bloc/plan_row_ops.dart';
 import 'package:maleva/features/planning/bloc/plan_rti_ops.dart';
@@ -28,6 +29,36 @@ class PlanCubit extends Cubit<PlanState> with PlanCubitBase, PlanRowOps, PlanRti
 
   /// Only the newest plan load may touch the screen (`planLoadSeqRef`).
   int _loadSeq = 0;
+
+  /// The FROM day the start places were last asked for (yesterday's plan DEST on ORIGIN).
+  String _startPlacesDay = '';
+
+  @override
+  void onChange(Change<PlanState> change) {
+    super.onChange(change);
+    final from =
+        PlanningBoardStops.isoDay(change.nextState.header.pickupFromDate) ?? '';
+    if (from != _startPlacesDay) {
+      _startPlacesDay = from;
+      _loadStartPlaces(from);
+    }
+  }
+
+  /// Where each truck starts: the board's WORKING place on the day before FROM. Show only,
+  /// and quiet on failure - ORIGIN then shows the job's own origin.
+  Future<void> _loadStartPlaces(String from) async {
+    Map<int, PlanStartPlace> places = const {};
+    if (from.isNotEmpty) {
+      try {
+        places = await repo.startPlaces(from);
+      } catch (_) {
+        places = const {};
+      }
+    }
+    if (isClosed || from != _startPlacesDay) return;
+    if (places.isEmpty && state.startPlaces.isEmpty) return;
+    emit(state.copyWith(startPlaces: places));
+  }
 
   DateTime get today {
     final n = _clock();
@@ -99,6 +130,22 @@ class PlanCubit extends Cubit<PlanState> with PlanCubitBase, PlanRowOps, PlanRti
       _ => (t, t),
     };
     updateHeader((h) => h.copyWith(pickupFromDate: PlanHeader.ymd(from), pickupToDate: PlanHeader.ymd(to)));
+  }
+
+  /// The phone's day bar ‹ ›: FROM and TO move together by [days], then the jobs are searched
+  /// again. A new plan only - a saved plan keeps its own dates (the bar hides the arrows).
+  Future<void> shiftDays(int days) async {
+    if (state.editId > 0) return;
+    String move(String value) {
+      final day = PlanningBoardStops.isoDay(value);
+      if (day == null) return value;
+      final p = day.split('-').map(int.parse).toList();
+      return PlanHeader.ymd(DateTime(p[0], p[1], p[2] + days));
+    }
+    final from = state.header.pickupFromDate.isEmpty ? PlanHeader.ymd(today) : state.header.pickupFromDate;
+    final to = state.header.pickupToDate.isEmpty ? from : state.header.pickupToDate;
+    updateHeader((h) => h.copyWith(pickupFromDate: move(from), pickupToDate: move(to)));
+    await search();
   }
 
   /// Search (`handleSearch`): the refusals, then `POST /api/planing/search`. A new plan takes the
@@ -205,17 +252,27 @@ class PlanCubit extends Cubit<PlanState> with PlanCubitBase, PlanRowOps, PlanRti
       notify(refusal, NoticeKind.error);
       return false;
     }
+    // Read before saving: the save reloads or resets the rows.
+    final boardStops = PlanningBoardStops.collect(state.header, state.rows);
+    final truckNames = {
+      for (final r in state.rows)
+        if (r.truckRefid > 0)
+          r.truckRefid: r.truckNameD.isNotEmpty ? r.truckNameD : r.truckName
+    };
     emit(state.copyWith(saving: true));
     try {
       final result = await repo.save(request);
       if (isClosed) return true;
       final existing = state.editId > 0;
       final serverMessage = (result['message'] ?? '').toString().trim();
-      final message = serverMessage.isNotEmpty ? serverMessage : (existing ? 'Planning updated successfully' : 'Planning saved successfully');
+      final saved = serverMessage.isNotEmpty ? serverMessage : (existing ? 'Planning updated successfully' : 'Planning saved successfully');
       final newId = int.tryParse('${result['id'] ?? result['Id'] ?? ''}') ?? 0;
       final id = existing ? state.editId : newId;
       emit(state.copyWith(saving: false, dirtyJobIds: const {}, changedUids: const {}, structureChanged: false, headerChanged: false));
-      notify(message);
+      final boardNote =
+          await _saveBoardStops(boardStops, truckNames, planningId: id);
+      if (isClosed) return true;
+      if (boardNote != null) notify(boardNote.isEmpty ? saved : '$saved · $boardNote');
       if (id > 0) {
         await loadPlan(id: id);
       } else {
@@ -238,6 +295,43 @@ class PlanCubit extends Cubit<PlanState> with PlanCubitBase, PlanRowOps, PlanRti
   }
 
   int _conflictSeq = 0;
+
+  /// The job DESTs onto the Truck Location Board, after the plan itself saved (the web's
+  /// `saveBoardStops`). With the saved plan's id it goes even with no DEST left, so the
+  /// server clears the places this plan wrote before. A board failure never undoes the saved
+  /// plan: it says so and returns null (the error is the message); otherwise the note to add
+  /// to the save message.
+  Future<String?> _saveBoardStops(
+      List<Map<String, dynamic>> stops, Map<int, String> truckNames,
+      {required int planningId}) async {
+    if (stops.isEmpty && planningId <= 0) return '';
+    String plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
+    try {
+      final result = await repo.saveBoardStops(stops, planningId: planningId);
+      final parts = <String>[
+        if (result.cellsWritten > 0)
+          '${plural(result.cellsWritten, 'truck location')} updated',
+        if (result.cellsCleared > 0)
+          '${plural(result.cellsCleared, 'old truck location')} cleared',
+        if (result.handKept > 0)
+          '${plural(result.handKept, 'place')} typed on the board kept',
+      ];
+      if (result.skippedTruckRefIds.isNotEmpty) {
+        final names = result.skippedTruckRefIds
+            .map((id) => truckNames[id] ?? 'Truck $id')
+            .join(', ');
+        parts.add('not on the Truck Location Board: $names');
+      }
+      return parts.join('; ');
+    } catch (e) {
+      if (!isClosed) {
+        notify(
+            'The plan is saved, but the truck locations were not: ${errorText(e, 'server error')}. Press Save again.',
+            NoticeKind.error);
+      }
+      return null;
+    }
+  }
 
   /// The planner's answer to a conflict: save over it, or read the plan again (their changes come in;
   /// rows changed here are kept, as on any reload of the same plan).

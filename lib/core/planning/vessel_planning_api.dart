@@ -89,14 +89,14 @@ class VesselPlanningApi {
           }
         ]));
     final first = answer is List && answer.isNotEmpty ? JsonRead.map(answer.first) : JsonRead.map(answer);
-    if (first['ok'] != true) throw ApiFailure(JsonRead.stringOrNull(first['message']) ?? 'Vessel planning was not saved');
+    if (first['ok'] != true) throw ApiFailure(JsonRead.stringOrNull(first['message']) ?? 'Cargo clearance was not saved');
     return first;
   }
 
   Future<void> delete(int id) async {
     final answer = JsonRead.map(await _raw(() => _dio.delete<dynamic>('/api/vessel-plannings/$id',
         queryParameters: {'companyId': companyId})));
-    if (answer['ok'] != true) throw ApiFailure(JsonRead.stringOrNull(answer['message']) ?? 'Vessel planning was not deleted');
+    if (answer['ok'] != true) throw ApiFailure(JsonRead.stringOrNull(answer['message']) ?? 'Cargo clearance was not deleted');
   }
 
   /// The plan's report path (`/api/vessel-plannings/report/{ticket}/{file}.pdf`, open with `javaReportUrl`).

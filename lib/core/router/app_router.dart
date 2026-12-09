@@ -1,3 +1,11 @@
+import 'package:maleva/features/job_handling/cs_workload_page.dart';
+import 'package:maleva/features/warehouse_stock/warehouse_stock_page.dart';
+import 'package:maleva/features/limited_home/limited_home_page.dart';
+import 'package:maleva/features/warehouse_stock/warehouse_dashboard_page.dart';
+import 'package:maleva/features/hr_home/hr_home_page.dart';
+import 'package:maleva/features/forwarding_agent/release_nos/release_nos_tab.dart';
+import 'package:maleva/features/berth_alarm/berth_alarm_page.dart';
+import 'package:maleva/features/berth_alarm/push_route.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -19,6 +27,7 @@ import '../../features/dashboard/driver_dashboard/view/driver_dashboard.dart';
 import '../../features/dashboard/admin_dashboard/bloc/admin_tab_bloc.dart';
 import '../../features/dashboard/admin_dashboard/view/admin_dashboard.dart';
 import '../../features/dashboard/ceo_dashboard/view/ceo_dashboard_page.dart';
+import '../../features/dashboard/gm_dashboard/view/gm_dashboard_page.dart';
 
 import '../../features/dashboard/subadmin_dashboard/bloc/subadmin_dashboard_bloc.dart';
 import '../../features/dashboard/subadmin_dashboard/view/subadmin_dashboard.dart';
@@ -53,6 +62,7 @@ import '../../features/dashboard/forwarding_dashboard/bloc/forwarding_bloc.dart'
 import '../../features/dashboard/forwarding_dashboard/view/forwarding_dashboard.dart';
 import '../../features/dashboard/forwarding_agent_dashboard/bloc/forwarding_agent_bloc.dart';
 import '../../features/dashboard/forwarding_agent_dashboard/view/forwarding_agent_dashboard.dart';
+import '../../features/dashboard/forwarding_leader_dashboard/view/forwarding_leader_dashboard.dart';
 
 import '../../features/dashboard/airfreight_dashboard/bloc/airfreight_bloc.dart';
 import '../../features/dashboard/airfreight_dashboard/view/airfreight_dashboard.dart';
@@ -62,10 +72,14 @@ import '../../features/mail_monitor/mine/my_unread_mail_views.dart';
 import '../../features/mail_monitor/mine/push_route.dart';
 import '../../features/forwarding_requests/view/forwarding_requests_page.dart';
 import '../../features/dashboard/forwarding_agent_dashboard/push_route.dart';
+import '../../features/purchase_requests/push_route.dart';
+import '../../features/purchase_requests/view/purchase_requests_page.dart';
 import '../../features/vessel_changes/push_route.dart';
 import '../../features/vessel_changes/vessel_changes_page.dart';
 import '../employee_notifications/employee_notifications_models.dart';
 import '../../features/notifications/notification_routes.dart';
+import '../../features/customer_master/slowing/customer_slowing_page.dart';
+import '../../features/customer_master/slowing/slowing_route.dart';
 import '../../features/notifications/notifications_page.dart';
 import '../../features/transaction/salesorder/add/view/salesorderadd_tab.dart';
 
@@ -121,11 +135,47 @@ final GoRouter appRouter = GoRouter(
       name: 'my_forwarding_requests',
       builder: (context, state) => const ForwardingRequestsPage(mine: true),
     ),
+    // the vessel berth alarm's ring screen (vessel-berth-alarm): one alarm by id, or my alarms of the last hours
+    GoRoute(
+      path: berthAlarmPath,
+      name: 'vessel_berth_alarms',
+      builder: (context, state) => const BerthAlarmPage(),
+    ),
+    GoRoute(
+      path: '$berthAlarmPath/:id',
+      name: 'vessel_berth_alarm',
+      builder: (context, state) => BerthAlarmPage(alarmId: int.tryParse(state.pathParameters['id'] ?? '')),
+    ),
     // RTI Activities, opened from the forwarding agent's 06:00 notice (rti-morning-briefing)
     GoRoute(
       path: rtiActivitiesPath,
       name: 'rti_activities',
       builder: (context, state) => const RtiActivitiesPage(),
+    ),
+    // Release no per FW job, from the side menu for people with the forwarding agent extra job (owner 2026-11-02)
+    GoRoute(
+      path: releaseNosPath,
+      name: 'release_nos',
+      builder: (context, state) => const ReleaseNosPage(),
+    ),
+    // Purchase requests (procurement request form, owner 2026-11-12): every employee, from the side menu
+    GoRoute(
+      path: purchaseRequestsPath,
+      name: 'purchase_requests',
+      builder: (context, state) => const PurchaseRequestsPage(),
+    ),
+    // ...and the same page as the home of a procurement sign-in (role 1900)
+    GoRoute(
+      path: procurementHomePath,
+      name: 'procurement_dashboard',
+      builder: (context, state) => const PurchaseRequestsPage(home: true),
+    ),
+    // ZB entry sign-in (role 1800): its home dashboard, the same as the web /my-home - a button per page of its
+    // access packs and, with the Warehouse extra job, its port's warehouse (owner 2026-12-04, change warehouse-job-ports)
+    GoRoute(
+      path: '/dashboard/zb_entry',
+      name: 'zb_entry_dashboard',
+      builder: (context, state) => const LimitedHomePage(),
     ),
     GoRoute(
       path: '/unauthorized',
@@ -161,6 +211,8 @@ final GoRouter appRouter = GoRouter(
         child: const NewAdminDashboard(),
       ),
     ),
+    // GM (role 2000; change gm-invoice-dashboard): customer invoices; the server allows GM and Super Admin only
+    GoRoute(path: '/dashboard/gm', name: 'gm_dashboard', builder: (context, state) => const GmDashboardPage()),
     // the CEO (role 100 with permission 1): change ceo-analytics-dashboard
     GoRoute(
       path: '/dashboard/ceo',
@@ -206,6 +258,34 @@ final GoRouter appRouter = GoRouter(
         create: (_) => HrAdminTabBloc(),
         child: const HrAdminDashboard(),
       ),
+    ),
+    GoRoute(
+      // CS Workload, the web's path (change js4-cs-workload): open jobs per Handled by person
+      path: csWorkloadPath,
+      builder: (context, state) => const CsWorkloadPage(),
+    ),
+    GoRoute(
+      // Warehouse Stock In, the web's path (change ws1-warehouse-stock-in): from the side menu
+      path: warehouseStockPath,
+      name: 'warehouse_stock_in',
+      builder: (context, state) => const WarehouseStockPage(),
+    ),
+    GoRoute(
+      // HR home (role 800, owner 2026-11-27): people numbers + Driver / Truck Maintenance + All HR tabs
+      path: hrHomePath,
+      name: 'hr_home',
+      builder: (context, state) => const HrHomePage(),
+    ),
+    GoRoute(
+      // ...and the home of a warehouse sign-in (role 700, owner 2026-11-17): Stock in + Stored cargo buttons
+      path: warehouseDashboardPath,
+      name: 'warehouse_dashboard',
+      builder: (context, state) => const WarehouseDashboardPage(),
+    ),
+    GoRoute(
+      // the Monday "booking less" notice opens here (change customer-slowing-warning)
+      path: customerSlowingPath,
+      builder: (context, state) => const CustomerSlowingPage(),
     ),
     GoRoute(
       // a payable reminder notice opens here (change payable-reminders)
@@ -259,6 +339,11 @@ final GoRouter appRouter = GoRouter(
         create: (_) => ForwardingTabBloc(),
         child: const ForwardingDashboard(),
       ),
+    ),
+    GoRoute(
+      path: '/dashboard/forwarding_leader',
+      name: 'forwarding_leader_dashboard',
+      builder: (context, state) => const ForwardingLeaderDashboard(),
     ),
     GoRoute(
       path: '/dashboard/air_freight',

@@ -1,0 +1,3 @@
+- [x] API + models + card; CEO Sale Orders tab; Super Admin SO tab (phone + tablet)
+- [x] Tests test/features/dashboard/month_jobs_test.dart (5) + dashboard suite 257 pass
+- [ ] Device test by the owner after the backend deploy

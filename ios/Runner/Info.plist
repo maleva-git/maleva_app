@@ -35,9 +35,30 @@
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>This app requires Bluetooth access to communicate with external devices like printers and scanners for seamless operations.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>To take photos of fuel receipts, job photos and your profile photo</string>
+	<string>To take photos of fuel receipts, stored cargo, job photos and your profile photo</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>To choose photos of fuel receipts, job photos and your profile photo</string>
+	<string>To choose photos of fuel receipts, stored cargo, job photos and your profile photo</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneDelegateClassName</key>
+					<string>FlutterSceneDelegate</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UIBackgroundModes</key>

@@ -14,6 +14,7 @@ void main() {
 
   test('a stop change notice opens RTI Activities too', () {
     expect(rtiActivitiesRouteForType('RTI_STOPS_CHANGED'), rtiActivitiesPath);
+    expect(rtiActivitiesRouteForType('FW_CLEARANCE_STOP'), rtiActivitiesPath); // hand-typed clearance FW job (2026-11-02)
     expect(routeForPayload('RTI_STOPS_CHANGED'), rtiActivitiesPath);
   });
 

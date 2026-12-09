@@ -43,8 +43,9 @@ class _TruckLocationWeekTabState extends State<TruckLocationWeekTab> {
     }
   }
 
-  bool _isExpanded(int truckRefId) =>
-      _allExpanded ? !_expanded.contains(truckRefId) : _expanded.contains(truckRefId);
+  bool _isExpanded(int truckRefId) => _allExpanded
+      ? !_expanded.contains(truckRefId)
+      : _expanded.contains(truckRefId);
 
   void _toggle(int truckRefId) {
     setState(() {
@@ -74,10 +75,10 @@ class _TruckLocationWeekTabState extends State<TruckLocationWeekTab> {
                       child: Text(
                         state.rows.isEmpty
                             ? 'No orderable trucks. Tick Orderable truck in Truck Master.'
-                            : 'Every truck is done for this week.',
+                            : 'No trucks match this search.',
                         textAlign: TextAlign.center,
-                        style:
-                            AppTypography.bodyMedium(color: AppTokens.textMuted),
+                        style: AppTypography.bodyMedium(
+                            color: AppTokens.textMuted),
                       ),
                     ),
                   ],
@@ -119,70 +120,67 @@ class _WeekCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final done = state.effectiveDone(row);
     final hasDirty = List.generate(state.days.length,
             (index) => state.isCellDirty(row, index, state.days[index]))
         .any((dirtyDay) => dirtyDay);
 
-    return Opacity(
-      opacity: done ? 0.55 : 1,
-      child: Card(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        elevation: 0,
-        color: AppTokens.surfaceCard,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color:
-                hasDirty ? AppTokens.statusWarning : AppTokens.surfaceCardBorder,
-          ),
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      elevation: 0,
+      color: AppTokens.surfaceCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color:
+              hasDirty ? AppTokens.statusWarning : AppTokens.surfaceCardBorder,
         ),
-        child: Column(
-          children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: onToggle,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        row.truckName,
-                        style: AppTypography.bodyLarge(
-                            color: AppTokens.textPrimary,
-                            fontWeight: FontWeight.w700),
-                      ),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onToggle,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      row.truckName,
+                      style: AppTypography.bodyLarge(
+                          color: AppTokens.textPrimary,
+                          fontWeight: FontWeight.w700),
                     ),
-                    _DotRow(row: row, state: state),
-                    Icon(
-                      expanded ? Icons.expand_less : Icons.expand_more,
-                      color: AppTokens.textDim,
-                    ),
-                  ],
-                ),
+                  ),
+                  _DotRow(row: row, state: state),
+                  Icon(
+                    expanded ? Icons.expand_less : Icons.expand_more,
+                    color: AppTokens.textDim,
+                  ),
+                ],
               ),
             ),
-            if (expanded)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                child: Column(
-                  children: [
-                    for (var dayIndex = 0;
-                        dayIndex < state.days.length;
-                        dayIndex++)
-                      _WeekDayField(row: row, dayIndex: dayIndex, state: state),
-                  ],
-                ),
+          ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(
+                children: [
+                  for (var dayIndex = 0;
+                      dayIndex < state.days.length;
+                      dayIndex++)
+                    _WeekDayField(row: row, dayIndex: dayIndex, state: state),
+                ],
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
 }
 
-/// The compact seven dots: filled = located, amber = unsaved, outline = empty.
+/// The compact seven dots (old colours): green = Done that day (a Planning day too),
+/// grey = a place known, amber = unsaved, outline = nothing for that day.
 class _DotRow extends StatelessWidget {
   const _DotRow({required this.row, required this.state});
 
@@ -200,8 +198,12 @@ class _DotRow extends StatelessWidget {
             child: Builder(builder: (context) {
               final day = state.days[dayIndex];
               final dirty = state.isCellDirty(row, dayIndex, day);
-              final located =
-                  rules.cellValue(row, dayIndex, day, state.edits).trim().isNotEmpty;
+              final located = rules
+                  .cellValue(row, dayIndex, day, state.edits)
+                  .trim()
+                  .isNotEmpty;
+              final done = state.isDoneOn(row, dayIndex);
+              final working = row.cellOn(dayIndex).isWorking;
               return Container(
                 width: 8,
                 height: 8,
@@ -209,10 +211,12 @@ class _DotRow extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: dirty
                       ? AppTokens.statusWarning
-                      : located
-                          ? AppTokens.brandPrimary
-                          : Colors.transparent,
-                  border: dirty || located
+                      : working || done
+                          ? AppTokens.statusSuccess
+                          : located
+                              ? AppTokens.textMuted
+                              : Colors.transparent,
+                  border: dirty || located || done || working
                       ? null
                       : Border.all(color: AppTokens.surfaceBorder),
                 ),
@@ -238,12 +242,14 @@ class _WeekDayField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bloc = context.read<TruckLocationBloc>();
-    final done = state.effectiveDone(row);
+    final done = state.isDoneOn(row, dayIndex);
+    final planned = row.plannedOn(dayIndex);
+    final answer = row.cellOn(dayIndex);
     final day = state.days[dayIndex];
     final value = rules.cellValue(row, dayIndex, day, state.edits);
     final dirty = state.isCellDirty(row, dayIndex, day);
     final hint = rules.hintFor(row, dayIndex, state.days, state.edits).trim();
-    final showUse = !done && value.trim().isEmpty && hint.isNotEmpty;
+    final showUse = value.trim().isEmpty && hint.isNotEmpty;
 
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -262,20 +268,67 @@ class _WeekDayField extends StatelessWidget {
           Expanded(
             child: SizedBox(
               height: 44,
-              child: _WeekCellField(
-                key: ValueKey('weekcell_${row.truckRefId}_$day'),
-                value: value,
-                hint: hint.isEmpty ? 'Location' : hint,
-                enabled: !done,
-                dirty: dirty,
-                onChanged: (text) => bloc.add(TruckLocationCellEdited(
-                    truckRefId: row.truckRefId, planDate: day, value: text)),
-                useHint: showUse
-                    ? () => bloc.add(TruckLocationCellEdited(
-                        truckRefId: row.truckRefId, planDate: day, value: hint))
-                    : null,
-              ),
+              child: answer.isWorking
+                  // On a plan that day: the plan's route, changed only in Planning.
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(
+                        color: AppTokens.statusSuccess.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        answer.route.isNotEmpty
+                            ? answer.route
+                            : (answer.place.isNotEmpty
+                                ? answer.place
+                                : 'On a plan'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyMedium(
+                            color: AppTokens.textPrimary),
+                      ),
+                    )
+                  : _WeekCellField(
+                      key: ValueKey('weekcell_${row.truckRefId}_$day'),
+                      value: value,
+                      // Empty stays empty (owner, 2026-11-24): no guessed place.
+                      hint: 'Location',
+                      enabled: true,
+                      dirty: dirty,
+                      onChanged: (text) => bloc.add(TruckLocationCellEdited(
+                          truckRefId: row.truckRefId,
+                          planDate: day,
+                          value: text)),
+                      useHint: showUse
+                          ? () => bloc.add(TruckLocationCellEdited(
+                              truckRefId: row.truckRefId,
+                              planDate: day,
+                              value: hint))
+                          : null,
+                    ),
             ),
+          ),
+          // The day's own Done tick; a day in Planning is Done and locked.
+          IconButton(
+            tooltip: planned
+                ? 'Assigned in Planning: Done and locked'
+                : done
+                    ? 'Not done'
+                    : 'Done for this day',
+            iconSize: 22,
+            icon: Icon(
+              planned
+                  ? Icons.lock_outline
+                  : done
+                      ? Icons.check_circle
+                      : Icons.check_circle_outline,
+              color: done ? AppTokens.statusSuccess : AppTokens.textDim,
+            ),
+            onPressed: planned
+                ? null
+                : () => bloc.add(TruckLocationDoneToggled(
+                    truckRefId: row.truckRefId, planDate: day, done: !done)),
           ),
         ],
       ),
@@ -342,8 +395,9 @@ class _WeekCellFieldState extends State<_WeekCellField> {
         hint: widget.hint,
         enabled: widget.enabled,
       ).copyWith(
-        fillColor:
-            widget.dirty ? AppTokens.statusWarning.withValues(alpha: 0.06) : null,
+        fillColor: widget.dirty
+            ? AppTokens.statusWarning.withValues(alpha: 0.06)
+            : null,
         suffixIcon: widget.useHint != null
             ? TextButton(onPressed: widget.useHint, child: const Text('use'))
             : null,

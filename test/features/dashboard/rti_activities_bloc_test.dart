@@ -63,4 +63,16 @@ void main() {
       isA<RtiActivitiesActionFailure>(),
     ],
   );
+
+  blocTest<RtiActivitiesBloc, RtiActivitiesState>(
+    'sa4: a staff agent\'s picked work time is sent with the status',
+    build: () {
+      when(() => api.setRouteActivityStatus(7, 1, workTime: DateTime(2026, 11, 18, 19, 30))).thenAnswer((_) async {});
+      return RtiActivitiesBloc(api: api);
+    },
+    seed: () => loaded,
+    act: (bloc) => bloc.add(UpdateRtiStatus(7, 1, workTime: DateTime(2026, 11, 18, 19, 30))),
+    expect: () => [isA<RtiActivitiesActionSuccess>()],
+    verify: (_) => verify(() => api.setRouteActivityStatus(7, 1, workTime: DateTime(2026, 11, 18, 19, 30))).called(1),
+  );
 }

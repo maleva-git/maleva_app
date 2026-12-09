@@ -49,7 +49,9 @@ TruckLocationRow truck(int id, {String status = 'ACTIVE', String today = '', boo
       // Week of Sun 2026-10-11: today is the first day.
       locations: [today, '', '', '', '', '', ''],
       lastKnownLocation: '',
-      done: done,
+      // Done today (the first day) only.
+      doneDays: [done, false, false, false, false, false, false],
+      plannedDays: const [false, false, false, false, false, false, false],
     );
 
 IrReport incident(int id, DateTime date) => IrReport(
@@ -296,21 +298,21 @@ void main() {
     testWidgets('screen buttons only for menu entries the user has', (tester) async {
       await pump(tester, const Size(390, 1600), entries: [menu('Truck Location')]);
       expect(find.text('Truck Location'), findsOneWidget);
-      expect(find.text('Vessel Planning'), findsNothing);
+      expect(find.text('Cargo Clearance'), findsNothing);
       expect(find.text('Truck Planning'), findsNothing);
     });
 
     testWidgets('tablet portrait: lays out without overflow', (tester) async {
       await pump(tester, const Size(800, 2000),
           entries: [menu('Vessel Planning'), menu('Planning'), menu('Truck Location')]);
-      expect(find.text('Vessel Planning'), findsOneWidget);
+      expect(find.text('Cargo Clearance'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('wide: lays out without overflow', (tester) async {
       await pump(tester, const Size(1280, 1400),
           entries: [menu('Vessel Planning'), menu('Planning'), menu('Truck Location')]);
-      expect(find.text('Vessel Planning'), findsOneWidget);
+      expect(find.text('Cargo Clearance'), findsOneWidget);
       expect(find.text('Truck Planning'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -338,9 +340,9 @@ void main() {
       final admin = adminTabs(superAdmin: false, ceo: true, openTab: (_) {}).map((t) => t.label).toList();
 
       expect(superAdmin.take(6), ['Overview', 'SO', 'JobOrders', 'Invoice', 'Mailbox Monitor', 'Mail Response']);
-      expect(superAdmin, hasLength(35));
+      expect(superAdmin, hasLength(38));
       expect(admin.first, 'SO');
-      expect(admin, hasLength(32));
+      expect(admin, hasLength(35));
       expect(admin, isNot(contains('Overview')));
       expect(admin, isNot(contains('Mail Response')));
       for (final label in [
@@ -361,9 +363,9 @@ void main() {
       final admin = adminTabs(superAdmin: false, openTab: (_) {}).map((t) => t.label).toList();
 
       expect(superAdmin.take(5), ['Overview', 'JobOrders', 'Invoice', 'Mailbox Monitor', 'Mail Response']);
-      expect(superAdmin, hasLength(34));
+      expect(superAdmin, hasLength(37));
       expect(admin, isNot(contains('SO')));
-      expect(admin, hasLength(31));
+      expect(admin, hasLength(34));
     });
 
     test('the cubit never loads the sale order numbers without the CEO', () async {

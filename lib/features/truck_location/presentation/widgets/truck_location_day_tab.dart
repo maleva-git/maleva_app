@@ -55,11 +55,11 @@ class _TruckLocationDayTabState extends State<TruckLocationDayTab> {
             _WeekSwitcher(state: state),
             _DayStrip(state: state),
             _LocationChips(state: state),
+            _DaySummary(state: state),
             const SizedBox(height: 4),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () async =>
-                    bloc.add(const TruckLocationRefreshed()),
+                onRefresh: () async => bloc.add(const TruckLocationRefreshed()),
                 child: visible.isEmpty
                     ? _emptyList(state)
                     : _cardList(context, state, visible, dayIndex),
@@ -79,11 +79,9 @@ class _TruckLocationDayTabState extends State<TruckLocationDayTab> {
         Padding(
           padding: const EdgeInsets.all(32),
           child: Text(
-            state.rows.isEmpty
+            state.rows.isEmpty || !filtered
                 ? 'No orderable trucks. Tick Orderable truck in Truck Master.'
-                : filtered
-                    ? 'No trucks match this filter.'
-                    : 'Every truck is done for this week.',
+                : 'No trucks match this filter.',
             textAlign: TextAlign.center,
             style: AppTypography.bodyMedium(color: AppTokens.textMuted),
           ),
@@ -101,8 +99,8 @@ class _TruckLocationDayTabState extends State<TruckLocationDayTab> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
         itemCount: visible.length,
-        itemBuilder: (context, index) => _card(state, visible, visible[index],
-            dayIndex, reorderIndex: null),
+        itemBuilder: (context, index) =>
+            _card(state, visible, visible[index], dayIndex, reorderIndex: null),
       );
     }
 
@@ -111,8 +109,8 @@ class _TruckLocationDayTabState extends State<TruckLocationDayTab> {
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       buildDefaultDragHandles: false,
       itemCount: visible.length,
-      onReorder: (oldIndex, newIndex) {
-        if (newIndex > oldIndex) newIndex -= 1;
+      // onReorderItem already moves newIndex past the removed item.
+      onReorderItem: (oldIndex, newIndex) {
         if (newIndex == oldIndex) return;
         bloc.add(TruckLocationRowMoved(
           movedId: visible[oldIndex].truckRefId,
@@ -125,8 +123,9 @@ class _TruckLocationDayTabState extends State<TruckLocationDayTab> {
   }
 
   Widget _card(TruckLocationState state, List<TruckLocationRow> visible,
-      TruckLocationRow row, int dayIndex, {required int? reorderIndex}) {
-    final done = state.effectiveDone(row);
+      TruckLocationRow row, int dayIndex,
+      {required int? reorderIndex}) {
+    final done = state.isDoneOn(row, dayIndex);
     final card = _TruckDayCard(
       key: ValueKey('truck_${row.truckRefId}'),
       row: row,
@@ -137,7 +136,7 @@ class _TruckLocationDayTabState extends State<TruckLocationDayTab> {
       reorderIndex: reorderIndex,
     );
 
-    if (done) return card; // shown dimmed via "Show done"; no swipe
+    if (done) return card; // already Done that day (or in Planning): no swipe
 
     return Dismissible(
       key: ValueKey('dismiss_${row.truckRefId}'),
@@ -152,8 +151,14 @@ class _TruckLocationDayTabState extends State<TruckLocationDayTab> {
         ),
         child: const Icon(Icons.check_circle_outline, color: Colors.white),
       ),
-      onDismissed: (_) => context.read<TruckLocationBloc>().add(
-          TruckLocationDoneToggled(truckRefId: row.truckRefId, done: true)),
+      // Swipe = Done for the selected day only; the card stays on the list.
+      confirmDismiss: (_) async {
+        context.read<TruckLocationBloc>().add(TruckLocationDoneToggled(
+            truckRefId: row.truckRefId,
+            planDate: state.selectedDay,
+            done: true));
+        return false;
+      },
       child: card,
     );
   }
@@ -242,10 +247,13 @@ class _DayStrip extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 52, minHeight: 48),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: selected ? AppTokens.brandPrimary : AppTokens.surfaceCard,
+                color:
+                    selected ? AppTokens.brandPrimary : AppTokens.surfaceCard,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: selected ? AppTokens.brandPrimary : AppTokens.surfaceBorder,
+                  color: selected
+                      ? AppTokens.brandPrimary
+                      : AppTokens.surfaceBorder,
                 ),
               ),
               child: Column(
@@ -279,6 +287,47 @@ class _DayStrip extends StatelessWidget {
   }
 }
 
+/// The selected day in one line: free trucks per place, then working /
+/// workshop / not known - read from the server (rule TruckDayStatus).
+class _DaySummary extends StatelessWidget {
+  const _DaySummary({required this.state});
+
+  final TruckLocationState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final day = state.week?.placesOn(state.selectedDay);
+    if (day == null || state.rows.isEmpty) return const SizedBox.shrink();
+    final confirmed = day.confirmedPlaces;
+    final free = confirmed.isEmpty
+        ? 'none'
+        : confirmed.map((p) => '${p.place} ${p.count}').join(' · ');
+    final rest = [
+      'Working ${day.working}',
+      if (day.workshop > 0) 'Workshop ${day.workshop}',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+      child: Text.rich(
+        TextSpan(children: [
+          TextSpan(
+              text: 'Free: ',
+              style: AppTypography.bodySmall(color: AppTokens.textMuted)),
+          TextSpan(
+              text: free,
+              style: AppTypography.bodySmall(
+                  color: AppTokens.statusSuccess, fontWeight: FontWeight.w600)),
+          TextSpan(
+              text: '   $rest',
+              style: AppTypography.bodySmall(color: AppTokens.textMuted)),
+        ]),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
 class _LocationChips extends StatelessWidget {
   const _LocationChips({required this.state});
 
@@ -294,7 +343,9 @@ class _LocationChips extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         children: [
-          _chip(context, label: 'All $total', selected: state.filterKey == null,
+          _chip(context,
+              label: 'All $total',
+              selected: state.filterKey == null,
               onTap: () => context
                   .read<TruckLocationBloc>()
                   .add(const TruckLocationFilterChanged(null))),
@@ -313,7 +364,9 @@ class _LocationChips extends StatelessWidget {
   }
 
   Widget _chip(BuildContext context,
-      {required String label, required bool selected, required VoidCallback onTap}) {
+      {required String label,
+      required bool selected,
+      required VoidCallback onTap}) {
     return Padding(
       padding: const EdgeInsets.only(right: 6, top: 4, bottom: 8),
       child: ChoiceChip(
@@ -359,108 +412,170 @@ class _TruckDayCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bloc = context.read<TruckLocationBloc>();
-    final done = state.effectiveDone(row);
+    final done = state.isDoneOn(row, dayIndex);
+    final planned = row.plannedOn(dayIndex);
+    final answer = row.cellOn(dayIndex);
     final day = state.days[dayIndex];
     final value = rules.cellValue(row, dayIndex, day, state.edits);
     final dirty = state.isCellDirty(row, dayIndex, day);
     final hint = rules.hintFor(row, dayIndex, state.days, state.edits).trim();
     final showUse = value.trim().isEmpty && hint.isNotEmpty;
 
-    return Opacity(
-      opacity: done ? 0.55 : 1,
-      child: Card(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        elevation: 0,
-        color: AppTokens.surfaceCard,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: dirty ? AppTokens.statusWarning : AppTokens.surfaceCardBorder,
-          ),
+    // Done differs by colour only, as on the web: a green card, still typeable.
+
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      elevation: 0,
+      color: done
+          ? Color.alphaBlend(AppTokens.statusSuccess.withValues(alpha: 0.08),
+              AppTokens.surfaceCard)
+          : AppTokens.surfaceCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: dirty ? AppTokens.statusWarning : AppTokens.surfaceCardBorder,
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 4, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(row.truckName,
-                            style: AppTypography.bodyLarge(
-                                color: AppTokens.textPrimary,
-                                fontWeight: FontWeight.w700)),
-                        if (row.truckType.trim().isNotEmpty)
-                          Text(row.truckType,
-                              style: AppTypography.bodySmall(
-                                  color: AppTokens.textMuted)),
-                        if (row.truckStatus.toUpperCase() == 'WORKSHOP')
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppTokens.statusWarning.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text('Workshop',
-                                style: AppTypography.badgeText(
-                                    color: AppTokens.statusWarning,
-                                    fontWeight: FontWeight.w700)),
-                          ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: done ? 'Not done' : 'Done for the week',
-                    iconSize: 22,
-                    icon: Icon(
-                      done ? Icons.check_circle : Icons.check_circle_outline,
-                      color: done ? AppTokens.statusSuccess : AppTokens.textDim,
-                    ),
-                    onPressed: () => bloc.add(TruckLocationDoneToggled(
-                        truckRefId: row.truckRefId, done: !done)),
-                  ),
-                  if (reorderIndex != null)
-                    ReorderableDelayedDragStartListener(
-                      index: reorderIndex!,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                        child: Icon(Icons.drag_handle,
-                            size: 22, color: AppTokens.textDim),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  _sideCell(context, dayIndex - 1),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
-                    child: Icon(Icons.arrow_forward,
-                        size: 14, color: AppTokens.textDim),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_dayLabel(dayIndex),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(row.truckName,
+                          style: AppTypography.bodyLarge(
+                              color: AppTokens.textPrimary,
+                              fontWeight: FontWeight.w700)),
+                      if (row.truckType.trim().isNotEmpty)
+                        Text(row.truckType,
                             style: AppTypography.bodySmall(
-                                color: dirty
-                                    ? AppTokens.statusWarning
-                                    : AppTokens.textMuted,
-                                fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 4),
+                                color: AppTokens.textMuted)),
+                      if (row.truckStatus.toUpperCase() == 'WORKSHOP')
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color:
+                                AppTokens.statusWarning.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text('Workshop',
+                              style: AppTypography.badgeText(
+                                  color: AppTokens.statusWarning,
+                                  fontWeight: FontWeight.w700)),
+                        ),
+                    ],
+                  ),
+                ),
+                if (planned)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text('Planned',
+                        style: AppTypography.badgeText(
+                            color: AppTokens.statusSuccess,
+                            fontWeight: FontWeight.w700)),
+                  ),
+                IconButton(
+                  tooltip: planned
+                      ? 'Assigned in Planning: Done and locked'
+                      : done
+                          ? 'Not done'
+                          : 'Done for ${_dayLabel(dayIndex)}',
+                  iconSize: 22,
+                  icon: Icon(
+                    planned
+                        ? Icons.lock_outline
+                        : done
+                            ? Icons.check_circle
+                            : Icons.check_circle_outline,
+                    color: done ? AppTokens.statusSuccess : AppTokens.textDim,
+                  ),
+                  onPressed: planned
+                      ? null
+                      : () => bloc.add(TruckLocationDoneToggled(
+                          truckRefId: row.truckRefId,
+                          planDate: day,
+                          done: !done)),
+                ),
+                if (reorderIndex != null)
+                  ReorderableDelayedDragStartListener(
+                    index: reorderIndex!,
+                    child: const Padding(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                      child: Icon(Icons.drag_handle,
+                          size: 22, color: AppTokens.textDim),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _sideCell(context, dayIndex - 1),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  child: Icon(Icons.arrow_forward,
+                      size: 14, color: AppTokens.textDim),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_dayLabel(dayIndex),
+                          style: AppTypography.bodySmall(
+                              color: dirty
+                                  ? AppTokens.statusWarning
+                                  : AppTokens.textMuted,
+                              fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      if (answer.isWorking)
+                        // On a plan that day: Planning decides, the board shows its route.
+                        Container(
+                          height: 44,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          alignment: Alignment.centerLeft,
+                          decoration: BoxDecoration(
+                            // Old colours: a Planning day is Done, so green like Done.
+                            color:
+                                AppTokens.statusSuccess.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.local_shipping_outlined,
+                                  size: 16, color: AppTokens.textMuted),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  answer.route.isNotEmpty
+                                      ? answer.route
+                                      : (answer.place.isNotEmpty
+                                          ? answer.place
+                                          : 'On a plan'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.bodyLarge(
+                                      color: AppTokens.textPrimary),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
                         _CellField(
                           key: ValueKey('cell_${row.truckRefId}_$day'),
                           value: value,
-                          hint: hint.isEmpty ? 'Location' : hint,
-                          enabled: !done,
+                          // Empty stays empty (owner, 2026-11-24): no guessed place.
+                          hint: 'Location',
+                          enabled: true,
                           dirty: dirty,
                           focusNode: focusNode,
                           onChanged: (text) => bloc.add(TruckLocationCellEdited(
@@ -468,26 +583,25 @@ class _TruckDayCard extends StatelessWidget {
                               planDate: day,
                               value: text)),
                           onSubmitted: onSubmitted,
-                          useHint: showUse && !done
+                          useHint: showUse
                               ? () => bloc.add(TruckLocationCellEdited(
                                   truckRefId: row.truckRefId,
                                   planDate: day,
                                   value: hint))
                               : null,
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
-                    child: Icon(Icons.arrow_forward,
-                        size: 14, color: AppTokens.textDim),
-                  ),
-                  _sideCell(context, dayIndex + 1),
-                ],
-              ),
-            ],
-          ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  child: Icon(Icons.arrow_forward,
+                      size: 14, color: AppTokens.textDim),
+                ),
+                _sideCell(context, dayIndex + 1),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -511,9 +625,15 @@ class _TruckDayCard extends StatelessWidget {
     } else if (index >= state.days.length) {
       text = '';
     } else {
-      text = rules
-          .cellValue(row, index, state.days[index], state.edits)
-          .trim();
+      text = rules.cellValue(row, index, state.days[index], state.edits).trim();
+      if (text.isEmpty) {
+        // Nothing typed that day: the board's own answer (a working day's end).
+        // A day only carried over from before stays empty - no guess.
+        final other = row.cellOn(index);
+        if (other.place.isNotEmpty && other.kind != TruckDayCell.carried) {
+          text = other.place;
+        }
+      }
     }
     return SizedBox(
       width: 78,
@@ -604,8 +724,9 @@ class _CellFieldState extends State<_CellField> {
           hint: widget.hint,
           enabled: widget.enabled,
         ).copyWith(
-          fillColor:
-              widget.dirty ? AppTokens.statusWarning.withValues(alpha: 0.06) : null,
+          fillColor: widget.dirty
+              ? AppTokens.statusWarning.withValues(alpha: 0.06)
+              : null,
           suffixIcon: widget.useHint != null
               ? TextButton(
                   onPressed: widget.useHint,
@@ -628,8 +749,7 @@ Future<bool> confirmDiscardChanges(BuildContext context) async {
     builder: (dialogContext) => AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       title: const Text('Unsaved changes'),
-      content: Text(
-          'You have $count unsaved change${count == 1 ? '' : 's'}. '
+      content: Text('You have $count unsaved change${count == 1 ? '' : 's'}. '
           'Leave without saving?'),
       actions: [
         TextButton(

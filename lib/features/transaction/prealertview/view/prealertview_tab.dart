@@ -396,7 +396,7 @@ class _CheckboxGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = [('pickup', 'PickUp', local.checkPickUp), if (showPort) ('port', 'Port', local.checkPort), ('vesselName', 'Vessel Name', local.checkVesselName), ('consolidated', 'Consolidated', local.checkConsolidated), ('delivery', 'Delivery Done', local.checkDelivery), if (showLEmp) ('lEmp', 'L.Emp', local.checkLEmp)];
+    final items = [('pickup', 'PickUp', local.checkPickUp), if (showPort) ('port', 'Port', local.checkPort), ('vesselName', 'Vessel Name', local.checkVesselName), ('consolidated', 'Consolidated', local.checkConsolidated), ('delivery', 'Onboard Done', local.checkDelivery), if (showLEmp) ('lEmp', 'L.Emp', local.checkLEmp)];
     return Wrap(
       spacing: 0, runSpacing: 4,
       children: items.map((item) {

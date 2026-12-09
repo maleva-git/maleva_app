@@ -65,7 +65,7 @@ void main() {
       ..add((200, jsonEncode([{'id': 4, 'portName': 'WESTPORT'}, {'id': 5, 'portName': 'NORTHPORT'}])));
 
     expect(await api.portNames(15), ['WESTPORT']);
-    expect(uris(), ['https://java.test/api/employee-ports/company/6/employee/15', 'https://java.test/api/port-masters']);
+    expect(uris(), ['https://java.test/api/employee-ports/company/6/employee/15', 'https://java.test/api/port-masters/company/6']);
   });
 
   test('a failure is the server message', () async {

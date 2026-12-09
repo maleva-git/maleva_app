@@ -1,11 +1,15 @@
+import 'package:maleva/features/warehouse_stock/job_warehouse_strip.dart';
+import 'package:maleva/features/transaction/salesorder/add/view/tr_quote_note.dart';
+import 'package:maleva/features/job_handling/job_handling_models.dart' show isCancelStatusLabel;
+import 'package:maleva/features/job_handling/job_handling_sheets.dart';
 import 'package:maleva/core/theme/app_typography.dart';
 import 'package:maleva/core/theme/palette.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:intl/intl.dart';
-import 'package:salomon_bottom_bar/salomon_bottom_bar.dart';
 import 'package:maleva/core/utils/app_globals.dart';
 import 'package:maleva/features/transaction/salesorder/add/data/salesorderadd_repository.dart';
 import 'package:maleva/menu/menulist.dart';
@@ -14,19 +18,25 @@ import '../../../../mastersearch/Agent.dart';
 import '../../../../mastersearch/AgentCompany.dart';
 import '../../../../mastersearch/CargoStatus.dart';
 import '../../../../mastersearch/CommodityType.dart';
-import '../../../../mastersearch/Customer.dart';
 import '../../../../mastersearch/Employee.dart';
-import '../../../../mastersearch/JobAllStatus.dart';
-import '../../../../mastersearch/JobType.dart';
 import '../../../../mastersearch/Location.dart';
 import '../../../../mastersearch/Port.dart';
-import '../../../../mastersearch/Product.dart';
 import '../../../../mastersearch/VesselType.dart';
 import '../../view/view/salesorderview_tab.dart';
 import '../bloc/salesorderadd_bloc.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/salesorderadd_event.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/salesorderadd_state.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/save_date_checks.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/save_review.dart';
+import 'package:maleva/features/transaction/salesorder/add/view/sale_order_review_page.dart';
+import 'package:maleva/features/transaction/salesorder/add/view/sale_order_tab_bar.dart';
+import 'package:maleva/features/transaction/salesorder/add/view/pick_sheet.dart';
+import 'package:maleva/features/transaction/salesorder/add/view/item_sheet.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/status_steps.dart';
+import 'package:maleva/core/network/legacy_api_repository.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/vessel_time_must.dart';
+import 'package:maleva/core/charges_check/charges_hint_api.dart';
+import 'dart:async';
 import 'package:maleva/core/di/injection.dart';
 import 'package:maleva/core/utils/json_read.dart';
 import 'package:maleva/features/forwarding_requests/view/request_forwarding_sheet.dart';
@@ -46,6 +56,11 @@ import 'package:maleva/features/transaction/salesorder/add/bloc/vessel_pick.dart
 import 'package:maleva/features/transaction/salesorder/add/bloc/vessel_suggest_cubit.dart';
 import 'package:maleva/features/transaction/salesorder/add/view/vessel_name_field.dart';
 import 'package:maleva/features/operations/models/job_type_model.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/boat_or_berth.dart';
+import 'package:maleva/features/zb_paper/zb_paper_sheet.dart';
+import 'package:maleva/core/sea_freight/sea_freight_api.dart';
+import 'package:maleva/features/transaction/salesorder/add/sea_freight/sea_freight_card.dart';
+import 'package:maleva/features/transaction/salesorder/add/sea_freight/sea_freight_cubit.dart';
 
 class BoldFirstLineTextController extends TextEditingController {
   BoldFirstLineTextController({super.text});
@@ -84,9 +99,17 @@ class SalesOrdersAdd extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (ctx) => sl<SalesOrderAddBloc>(param1: ctx)
-        ..add(StartupSalesOrderAdd(saleOrderId: saleOrderId, saleOrderNo: saleOrderNo, enquiry: enquiry)),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (ctx) => sl<SalesOrderAddBloc>(param1: ctx)
+            ..add(StartupSalesOrderAdd(saleOrderId: saleOrderId, saleOrderNo: saleOrderNo, enquiry: enquiry)),
+        ),
+        // the sea freight card (FCL / LCL, containers): sent with the normal SAVE
+        BlocProvider(
+          create: (_) => SeaFreightCubit(sl.isRegistered<SeaFreightApi>() ? sl<SeaFreightApi>() : null)..loadJobTypes(),
+        ),
+      ],
       child: const _SalesOrderAddBody(),
     );
   }
@@ -101,7 +124,10 @@ class _SalesOrderAddBody extends StatefulWidget {
 
 class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProviderStateMixin {
   late TabController _tabController;
-  final String _activeNumpadField = 'qty';
+
+  /// The tabs this job type uses, in order (0 Job … 5 Forwarding). A vessel tab the job type does not use is not
+  /// shown at all (owner 2026-12-05 "make it easy and simple": a TR job shows Job · Cargo · Address · FW).
+  List<int> _shown = const [0, 1, 2, 3, 4, 5];
 
   final Map<String, TextEditingController> _controllers = {};
 
@@ -109,6 +135,15 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
   late final VesselSuggestCubit _loadingSuggest = VesselSuggestCubit(sl<VesselMasterApi>());
   late final VesselSuggestCubit _offSuggest = VesselSuggestCubit(sl<VesselMasterApi>());
   bool _suggestUsed = false;
+
+  // Review before save (change sale-order-review-before-save): each box the review can point at is wrapped in an
+  // anchor; Fix opens its tab, scrolls to it and outlines it for a moment.
+  final Map<String, GlobalKey> _anchors = {};
+  String? _flash;
+  Timer? _flashTimer;
+
+  /// A saved job as it was opened, for the review's "Changed" marks.
+  SalesOrderAddLoaded? _original;
 
   TextEditingController _getController(String key, String stateValue) {
     if (!_controllers.containsKey(key)) {
@@ -143,6 +178,7 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
 
     }
     _tabController.dispose();
+    _flashTimer?.cancel();
     if (_suggestUsed) {
       _loadingSuggest.close();
       _offSuggest.close();
@@ -157,6 +193,20 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
 
     return MultiBlocListener(
       listeners: [
+        // the sea freight card follows the job type and reads the job's saved values once
+        BlocListener<SalesOrderAddBloc, SalesOrderAddState>(
+          listenWhen: (prev, curr) =>
+              curr is SalesOrderAddLoaded &&
+              (prev is! SalesOrderAddLoaded ||
+                  prev.jobTypeId != curr.jobTypeId ||
+                  !identical(prev.loadedSeaFreight, curr.loadedSeaFreight)),
+          listener: (context, state) {
+            final s = state as SalesOrderAddLoaded;
+            context.read<SeaFreightCubit>()
+              ..setSaved(s.loadedSeaFreight)
+              ..setJobType(s.jobTypeId);
+          },
+        ),
         // a picked PTP call would replace typed dates or SCN: ask first
         BlocListener<SalesOrderAddBloc, SalesOrderAddState>(
           listenWhen: (prev, curr) =>
@@ -172,6 +222,14 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
               curr.didYouMean != null &&
               (prev is! SalesOrderAddLoaded || prev.didYouMean != curr.didYouMean),
           listener: (context, state) => _askDidYouMean(context, (state as SalesOrderAddLoaded).didYouMean!),
+        ),
+        // after a boat pick: what was added to the items (or why not)
+        BlocListener<SalesOrderAddBloc, SalesOrderAddState>(
+          listenWhen: (prev, curr) =>
+              curr is SalesOrderAddLoaded &&
+              curr.boatNotice.isNotEmpty &&
+              (prev is! SalesOrderAddLoaded || prev.boatNotice != curr.boatNotice),
+          listener: (context, state) => toastMsg((state as SalesOrderAddLoaded).boatNotice, '', context),
         ),
         // before saving: a typed ETA or ETD unlike PTP's
         BlocListener<SalesOrderAddBloc, SalesOrderAddState>(
@@ -195,8 +253,7 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
             toastMsg(state.savedMessage!, '', context);
           }
           if (state.isSaved) {
-            Navigator.pushReplacement(
-                context, MaterialPageRoute(builder: (_) => const SalesOrdersAdd()));
+            _afterSave(context, state);
           }
         }
       },
@@ -222,6 +279,9 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
         }
 
         if (state is! SalesOrderAddLoaded) return const SizedBox();
+        _syncTabs(state);
+        // the edit loads in one step: the first loaded state of a saved job is the job as it was opened
+        if (_original == null && state.editId > 0) _original = state;
 
         return PopScope(
           canPop: false,
@@ -315,7 +375,7 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
   Widget _vesselField({required SalesOrderAddBloc bloc, required String leg, required String uniqueId, required String hint,
       required String value, required bool enabled, required String field}) {
     _suggestUsed = true;
-    return VesselNameField(
+    return _anchor(uniqueId, VesselNameField(
       key: ValueKey('vessel_field_$uniqueId'),
       controller: _getController(uniqueId, value),
       suggestions: leg == VesselLeg.loading ? _loadingSuggest : _offSuggest,
@@ -331,7 +391,17 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
       onLeave: () => bloc.add(VesselFieldLeft(leg)),
       style: AppTypography.bodyLarge(color: colour.textMain),
       decoration: _inputDecoration(hint, enabled),
-    );
+    ));
+  }
+
+  /// After a save: a job saved as cancelled with no reason yet is asked why (js2; "Later" skips), then a new form.
+  Future<void> _afterSave(BuildContext context, SalesOrderAddLoaded state) async {
+    if (state.editId > 0 && isCancelStatusLabel(state.txtJobStatus)) {
+      await askCancelReasonIfNeeded(context,
+          saleOrderId: state.editId, jobNo: JsonRead.string(state.loadedMaster['cNumberDisplay']));
+    }
+    if (!context.mounted) return;
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const SalesOrdersAdd()));
   }
 
   PreferredSizeWidget _buildAppBar(BuildContext context, SalesOrderAddLoaded state) {
@@ -354,94 +424,406 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
         children: [
           Text('Sales Order', style: AppTypography.heading2(color: Colors.white)),
           Text(AppGlobals.storagenew.getString('Username') ?? '', style: AppTypography.bodySmall(color: Colors.white)),
+          // js3: who handles this saved job; a leader taps it to move the job
+          if (state.editId > 0) JobHandledByChip(saleOrderId: state.editId, light: true),
         ],
       ),
+      bottom: _buildTabStrip(state),
       actions: [
-        // Customer Service asks the forwarding team for K1/K2/K3/K8 on a saved job
-        // (forwarding-requests-on-shared-java-api); the job must exist first.
-        _appBarBtn(
-          label: 'REQ FW',
-          enabled: state.editId > 0,
-          onPressed: () => showRequestForwardingSheet(
-            context,
-            saleOrderId: state.editId,
-            jobNo: JsonRead.string(state.loadedMaster['cNumberDisplay']),
-          ),
-        ),
-        _appBarBtn(
-          label: 'VIEW',
-          enabled: state.fieldPermission["VIEW"] == true,
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SaleOrderView())),
-        ),
-        _appBarBtn(
-          label: 'SAVE',
-          enabled: state.fieldPermission["SAVE"] == true,
-          onPressed: () async {
-            final confirm = await ConfirmationMsgYesNo(context, "Do You Want to Save ?");
-            if (!context.mounted) return;
-            if (confirm == true) {
-              context.read<SalesOrderAddBloc>().add(SaveSalesOrderEvent());
+        // History, Request FW and View list in a ⋮ menu; Save is the "Check and save" button at the bottom
+        // (owner 2026-12-04: the four buttons did not fit a phone)
+        PopupMenuButton<String>(
+          tooltip: 'More',
+          icon: const Icon(Icons.more_vert, color: Colors.white),
+          onSelected: (choice) {
+            final jobNo = JsonRead.string(state.loadedMaster['cNumberDisplay']);
+            switch (choice) {
+              case 'history':
+                showJobHistorySheet(context, saleOrderId: state.editId, jobNo: jobNo);
+                break;
+              case 'fw':
+                showRequestForwardingSheet(context, saleOrderId: state.editId, jobNo: jobNo);
+                break;
+              case 'view':
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const SaleOrderView()));
+                break;
             }
           },
+          itemBuilder: (_) => [
+            // js1: the job's history (status changes, other changes, cancel reason); a saved job only
+            PopupMenuItem(value: 'history', enabled: state.editId > 0,
+                child: const ListTile(leading: Icon(Icons.history_rounded), title: Text('Job history'), contentPadding: EdgeInsets.zero)),
+            // Customer Service asks the forwarding team for K1/K2/K3/K8 on a saved job (forwarding-requests-on-shared-java-api)
+            PopupMenuItem(value: 'fw', enabled: state.editId > 0,
+                child: const ListTile(leading: Icon(Icons.send_outlined), title: Text('Request forwarding'), contentPadding: EdgeInsets.zero)),
+            PopupMenuItem(value: 'view', enabled: state.fieldPermission["VIEW"] == true,
+                child: const ListTile(leading: Icon(Icons.list_alt_rounded), title: Text('Job list'), contentPadding: EdgeInsets.zero)),
+          ],
         ),
         const SizedBox(width: 8),
       ],
     );
   }
 
-  Widget _appBarBtn({required String label, required bool enabled, required VoidCallback onPressed}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-      child: TextButton(
-        onPressed: enabled ? onPressed : null,
-        style: TextButton.styleFrom(
-          backgroundColor: enabled ? Colors.white.withValues(alpha: 0.2) : Colors.white.withValues(alpha: 0.07),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: enabled ? Colors.white54 : Colors.white24)),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-        ),
-        child: Text(label, style: AppTypography.bodySmall(color: enabled ? Colors.white : Colors.white38)),
-      ),
-    );
-  }
-
   Widget _buildTabBody(BuildContext context, SalesOrderAddLoaded state, double width, double height) {
-    return DefaultTabController(
-      length: 6,
-      child: TabBarView(
-        controller: _tabController,
-        physics: const NeverScrollableScrollPhysics(),
-        children: [
-          _buildTab1(context, state, width, height),
-          _buildTab2(context, state, width, height),
-          _buildTab3(context, state, height),
-          _buildTab4(context, state, height),
-          _buildTab5(context, state, height),
-          _buildTab6(context, state, width, height),
-        ],
+    Widget tab(int i) => switch (i) {
+          0 => _buildTab1(context, state, width, height),
+          1 => _buildTab2(context, state, width, height),
+          2 => _buildTab3(context, state, height),
+          3 => _buildTab4(context, state, height),
+          4 => _buildTab5(context, state, height),
+          _ => _buildTab6(context, state, width, height),
+        };
+    return TabBarView(
+      controller: _tabController,
+      physics: const NeverScrollableScrollPhysics(),
+      children: [for (final i in _shown) tab(i)],
+    );
+  }
+
+  /// Rebuilds the tab controller when the job type shows or hides a vessel tab, staying on the same tab.
+  void _syncTabs(SalesOrderAddLoaded state) {
+    final shown = [
+      ReviewTab.job,
+      ReviewTab.cargo,
+      if (state.visibleLoadingVessel) ReviewTab.loading,
+      if (state.visibleOffVessel) ReviewTab.off,
+      ReviewTab.address,
+      ReviewTab.forwarding,
+    ];
+    if (listEquals(shown, _shown)) return;
+    // stay on the same tab; a tab that is hidden now falls back to Job
+    final at = shown.indexOf(_currentTab);
+    final old = _tabController;
+    _shown = shown;
+    _tabController = TabController(vsync: this, length: shown.length, initialIndex: at < 0 ? 0 : at);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  /// The form tab (0 Job … 5 Forwarding) on screen now.
+  int get _currentTab {
+    final i = _tabController.index;
+    return i >= 0 && i < _shown.length ? _shown[i] : ReviewTab.job;
+  }
+
+  /// Opens form tab [tab] (0 Job … 5 Forwarding) when this job type shows it.
+  void _goTab(int tab) {
+    final i = _shown.indexOf(tab);
+    if (i >= 0) _tabController.animateTo(i);
+  }
+
+  /// The form's tabs, named like the web's (owner 2026-12-04: the icon-only bar was hard to read). A dot marks a
+  /// tab with something to fix; a vessel tab this job type does not use is shown grey.
+  static const List<String> _tabNames = ['Job', 'Cargo', 'Loading vessel', 'Off vessel', 'Address', 'Forwarding'];
+
+  /// Short names on the tab strip so all six fit on a phone (owner 2026-12-05: Address and Forwarding were cut off).
+  static const List<String> _tabShort = ['Job', 'Cargo', 'Loading', 'Off vessel', 'Address', 'Forwarding'];
+
+  /// Each tab's icon on the tab bar.
+  static const List<IconData> _tabIcons = [
+    Icons.work_outline_rounded,
+    Icons.inventory_2_outlined,
+    Icons.directions_boat_outlined,
+    Icons.anchor_rounded,
+    Icons.place_outlined,
+    Icons.assignment_turned_in_outlined,
+  ];
+
+  /// The tab bar (sale_order_tab_bar.dart): icon over the name, a pill behind the open tab, and a badge: red for a
+  /// stop, orange for a check, green tick when the tab is filled. The Job tab is done when the save's needs are met.
+  PreferredSizeWidget _buildTabStrip(SalesOrderAddLoaded state) {
+    final review = _review(state);
+    TabMark mark(int i) {
+      final level = review.tabLevel(i);
+      if (level == ReviewLevel.missing) return TabMark.fix;
+      if (level == ReviewLevel.warning) return TabMark.check;
+      final done = i == ReviewTab.job
+          ? state.custId > 0 && state.jobTypeId > 0 && state.statusId > 0 && state.productViewList.isNotEmpty
+          : review.tabFilled(i);
+      return done ? TabMark.done : TabMark.none;
+    }
+
+    return SaleOrderTabBar(
+      controller: _tabController,
+      onTap: (_) => setState(() {}),
+      items: [for (final i in _shown) SaleOrderTabItem(_tabShort[i], _tabIcons[i], mark: mark(i))],
+    );
+  }
+
+  /// "Check and save": the whole job on one page with every date read back, then the form's own save.
+  Widget _buildBottomNav(BuildContext context, SalesOrderAddLoaded state) {
+    final canSave = state.fieldPermission["SAVE"] == true;
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [BoxShadow(color: colour.brand.withValues(alpha: 0.08), blurRadius: 12, offset: const Offset(0, -3))],
+          border: const Border(top: BorderSide(color: colour.border, width: 1)),
+        ),
+        child: Row(children: [
+          // back / next through the tabs, for one-hand filling
+          // back / next through the tabs this job type uses, for one-hand filling
+          IconButton.outlined(
+            tooltip: 'Previous tab',
+            onPressed: _stepTab(state, -1) == null ? null : () => setState(() => _goTab(_stepTab(state, -1)!)),
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: OutlinedButton(
+              key: const Key('next-tab'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              onPressed: _stepTab(state, 1) == null ? null : () => setState(() => _goTab(_stepTab(state, 1)!)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(_stepTab(state, 1) == null ? 'Last tab' : _tabNames[_stepTab(state, 1)!],
+                    maxLines: 1, overflow: TextOverflow.ellipsis)),
+                const Icon(Icons.chevron_right_rounded, size: 20),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: FilledButton.icon(
+              key: const Key('check-and-save'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                backgroundColor: canSave ? colour.brand : colour.textSub,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: Text(state.editId > 0 ? 'Check and save' : 'Check and create', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              onPressed: () => _checkAndSave(context, state, canSave),
+            ),
+          ),
+        ]),
       ),
     );
   }
 
-  Widget _buildBottomNav(BuildContext context, SalesOrderAddLoaded state) {
-    final List<IconData> navIcons = [
-      Icons.info_outline_rounded, Icons.comment_outlined, Icons.directions_boat_filled,
-      Icons.directions_boat_filled_outlined, Icons.local_shipping_rounded, Icons.format_list_bulleted_rounded,
-    ];
+  /// The review of the form as it is now (the job type's must-fill boxes, changes since a saved job was opened).
+  SaveReview _review(SalesOrderAddLoaded state) => buildSaveReview(state,
+      mustFill: mustFillNames(AppGlobals.JobTypeDetailsList.map((d) => (name: d.Description, mandatory: d.Mandatory))),
+      original: _original);
 
+  /// The form tab Back (-1) / Next (+1) opens; null at the end.
+  int? _stepTab(SalesOrderAddLoaded state, int step) {
+    final i = _tabController.index + step;
+    return i >= 0 && i < _shown.length ? _shown[i] : null;
+  }
+
+  /// Fix on the review page: open [tab], scroll to the box [fieldId] and outline it for two seconds.
+  Future<void> _jumpTo(int tab, String? fieldId) async {
+    FocusScope.of(context).unfocus();
+    setState(() => _goTab(tab));
+    if (fieldId == null) return;
+    // the tab slides in (about 300 ms) before its boxes can be scrolled to
+    await Future<void>.delayed(const Duration(milliseconds: 360));
+    if (!mounted) return;
+    final box = _anchors[fieldId]?.currentContext;
+    if (box == null || !box.mounted) return;
+    await Scrollable.ensureVisible(box, alignment: 0.25, duration: const Duration(milliseconds: 300));
+    if (!mounted) return;
+    setState(() => _flash = fieldId);
+    _flashTimer?.cancel();
+    _flashTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _flash = null);
+    });
+  }
+
+  /// A box the review can point at; outlined while it is the one just jumped to. The outline is drawn over the box,
+  /// so nothing moves.
+  Widget _anchor(String id, Widget child) {
+    final on = _flash == id;
+    return AnimatedContainer(
+      key: _anchors.putIfAbsent(id, () => GlobalKey(debugLabel: 'anchor_$id')),
+      duration: const Duration(milliseconds: 250),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: on ? Colors.orange.shade700 : Colors.transparent, width: 2.5),
+      ),
+      child: child,
+    );
+  }
+
+  /// The charges hint request for the job as typed (the web's hintRequestOf); null until customer and job type.
+  ChargesHintRequest? _hintRequest(SalesOrderAddLoaded s) => ChargesHintRequest.of(
+        jobId: s.editId,
+        customerId: s.custId,
+        jobTypeId: s.jobTypeId,
+        lPort: s.txtLPort,
+        oPort: s.txtOPort,
+        origin: s.txtOrigin,
+        destination: s.txtDestination,
+        vessel: s.txtLoadingVessel,
+        saleDate: s.dtpSaleOrderdate,
+        itemIds: [for (var i = 0; i < s.productViewList.length; i++) i < s.productIds.length ? s.productIds[i] : s.productViewList[i].ItemMasterRefId],
+        weight: s.txtWeight,
+        symbolId: JsonRead.integer(s.loadedMaster['symbolId']),
+      );
+
+  /// "Check and save": the review page; the job is saved only from there.
+  Future<void> _checkAndSave(BuildContext context, SalesOrderAddLoaded state, bool canSave) async {
+    if (!canSave) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You cannot save jobs with your role.')));
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final request = _hintRequest(state);
+    final hintApi = sl.isRegistered<ChargesHintApi>() ? sl<ChargesHintApi>() : null;
+    final choice = await showSaleOrderReview(
+      context,
+      _review(state),
+      isNew: state.editId <= 0,
+      headline: [state.txtCustomer, state.txtJobType, state.txtJobStatus].where((t) => t.trim().isNotEmpty).join(' · '),
+      loadHint: request == null || hintApi == null ? null : () => hintApi.hint(request),
+    );
+    if (!context.mounted || choice == null) return;
+    switch (choice) {
+      case ReviewFix(:final tabIndex, :final fieldId):
+        await _jumpTo(tabIndex, fieldId);
+      case ReviewSave():
+        // sea freight: a new job must choose FCL or LCL; a wrong container no. stops the save
+        final sea = context.read<SeaFreightCubit>();
+        final problems = sea.problems(isNewJob: state.editId <= 0, blNo: state.txtBLCopy);
+        if (problems.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problems.first)));
+          return;
+        }
+        context.read<SalesOrderAddBloc>().add(SaveSalesOrderEvent(seaFreight: sea.request()));
+    }
+  }
+
+  /// One thin header instead of the two top cards (owner 2026-12-05): job no + date, total, bill type. A new job's
+  /// number is counted by the server when it is saved (job-number-from-server), so it is not shown before.
+  Widget _jobHeader(BuildContext context, SalesOrderAddLoaded state, SalesOrderAddBloc bloc, Map<String, bool> fp, double width) {
+    final date = DateTime.tryParse(state.dtpSaleOrderdate);
+    final isNew = state.editId <= 0;
+    final small = AppTypography.bodySmall(color: colour.textSub).copyWith(fontSize: 11);
     return Container(
+      key: const Key('job-header'),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: colour.border)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            flex: 5,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(isNew ? 'New job' : 'Job no', style: small),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(isNew ? 'No. given on save' : state.txtJobNo, maxLines: 1,
+                    style: AppTypography.bodyLarge(color: colour.brandDark, fontWeight: FontWeight.bold)),
+              ),
+              if (date != null) Text(DateFormat('dd-MM-yyyy').format(date), style: small),
+            ]),
+          ),
+          Expanded(
+            flex: 4,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Total', style: small.copyWith(color: colour.red, fontWeight: FontWeight.bold)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(state.totalAmount.toStringAsFixed(2), maxLines: 1, style: AppTypography.heading2(color: colour.red)),
+              ),
+              if (state.invoiceNo.isNotEmpty)
+                Text('Inv ${state.invoiceNo}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small.copyWith(color: Colors.green)),
+            ]),
+          ),
+          Expanded(
+            flex: 4,
+            child: _styledDropdown<String>(value: state.dropdownValue, items: SalesOrderAddBloc.billType,
+                enabled: fp["cmbBillType"] == true && !state.disabledBillType, onChanged: (v) => bloc.add(BillTypeChanged(v!))),
+          ),
+        ]),
+        // the job's warehouse running numbers (owner 2026-11-17): CS can tell the customer the WR no
+        if (state.editId > 0) JobWarehouseStrip(saleOrderId: state.editId),
+        // the ZB paper of a saved job, as the web's button (change zb-paper-in-app)
+        if (state.editId > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OutlinedButton.icon(
+              key: const Key('zb-paper-button'),
+              onPressed: () => showZbPaperSheet(context,
+                  saleOrderId: state.editId, jobNo: JsonRead.string(state.loadedMaster['cNumberDisplay'])),
+              icon: const Icon(Icons.description_outlined, size: 16),
+              label: const Text('ZB paper'),
+              style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  /// Customers picked last on this phone (this session), listed first in the customer sheet.
+  static final List<String> _recentCustomers = [];
+
+  /// The job type's statuses as the job's path (status_steps.dart): a tick for a passed step, the step number
+  /// otherwise; "Now" / "Next step" under the label. Z-CANCEL and TBA are not steps.
+  List<PickOption<JobAllStatusModel>> _statusOptions(int currentId) {
+    final steps = statusSteps(AppGlobals.JobAllStatusList, currentId);
+    return [
+      for (final st in AppGlobals.JobAllStatusList)
+        () {
+          final step = steps[st.Status];
+          final note = switch (step?.state) {
+            JobStepState.now => 'Now',
+            JobStepState.next => 'Next step',
+            JobStepState.done => 'Done',
+            _ => isOffPath(st.StatusName) ? 'Not a step' : null,
+          };
+          return PickOption(st, st.StatusName,
+              note: note,
+              leading: step == null
+                  ? null
+                  : step.state == JobStepState.done
+                      ? const Icon(Icons.check_rounded, size: 18, color: colour.green)
+                      : Text('${step.step}', style: AppTypography.bodySmall(color: colour.brand).copyWith(fontWeight: FontWeight.w800)));
+        }(),
+    ];
+  }
+
+  /// The quick path on the Job tab: what the save needs, ticked when filled; a tap jumps to the box.
+  Widget _toSaveStrip(SalesOrderAddLoaded s) {
+    final needs = [
+      ('Customer', s.custId > 0, 'search_customer'),
+      ('Job type', s.jobTypeId > 0, 'search_jobtype'),
+      ('Job status', s.statusId > 0, 'search_jobstatus'),
+      ('Items', s.productViewList.isNotEmpty, kItemsFieldId),
+    ];
+    final left = needs.where((n) => !n.$2).length;
+    return Container(
+      key: const Key('to-save-strip'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
       decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [BoxShadow(color: colour.brand.withValues(alpha: 0.1), blurRadius: 12, offset: const Offset(0, -3))],
-        border: const Border(top: BorderSide(color: colour.border, width: 1)),
+        color: left == 0 ? colour.green.withValues(alpha: 0.08) : colour.brandLight,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: left == 0 ? colour.green.withValues(alpha: 0.4) : colour.border),
       ),
-      child: SalomonBottomBar(
-        duration: const Duration(milliseconds: 300),
-        currentIndex: _tabController.index,
-        onTap: (i) => setState(() => _tabController.index = i),
-        selectedItemColor: colour.brand,
-        unselectedItemColor: colour.textSub,
-        items: navIcons.map((icon) => SalomonBottomBarItem(icon: Icon(icon, size: 22), title: const SizedBox.shrink(), selectedColor: colour.brand)).toList(),
-      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(left == 0 ? 'Ready: tap Check to review the job' : 'To save: $left left',
+            style: AppTypography.bodySmall(color: left == 0 ? colour.green : colour.brandDark).copyWith(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final (label, done, id) in needs)
+            ActionChip(
+              key: Key('to-save-$label'),
+              visualDensity: VisualDensity.compact,
+              backgroundColor: Colors.white,
+              side: BorderSide(color: done ? colour.green.withValues(alpha: 0.5) : colour.border),
+              avatar: Icon(done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                  size: 18, color: done ? colour.green : colour.textSub),
+              label: Text(label, style: AppTypography.bodySmall(color: done ? colour.green : colour.textMain)),
+              onPressed: () => _jumpTo(ReviewTab.job, id),
+            ),
+        ]),
+      ]),
     );
   }
 
@@ -453,59 +835,32 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
     final fp = state.fieldPermission;
 
     return _tabScroll(children: [
-      _sectionCard(children: [
-        Row(children: [
-          Expanded(flex: 2, child: _labelText('Job No')),
-          Expanded(flex: 3, child: _readonlyBox(state.txtJobNo)),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 4,
-            child: _dateTapBox(
-              date: width <= 370 ? DateFormat("dd-MM-yy").format(DateTime.parse(state.dtpSaleOrderdate)) : DateFormat("dd-MM-yyyy").format(DateTime.parse(state.dtpSaleOrderdate)),
-              onTap: null,
-            ),
-          ),
-        ]),
-      ]),
+      _toSaveStrip(state),
       const SizedBox(height: 10),
-      _sectionCard(children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              flex: 3,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("Total Amount", style: AppTypography.bodySmall(color: colour.red).copyWith(fontWeight: FontWeight.bold)),
-                  Text(state.totalAmount.toStringAsFixed(2), style: AppTypography.heading2(color: colour.red)),
-                ],
-              ),
-            ),
-            if (state.invoiceNo.isNotEmpty)
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text("Invoice No", style: AppTypography.bodySmall(color: Colors.green).copyWith(fontWeight: FontWeight.bold)),
-                    Text(state.invoiceNo, style: AppTypography.heading2(color: Colors.green)),
-                  ],
-                ),
-              ),
-            Expanded(flex: 4, child: _styledDropdown<String>(value: state.dropdownValue, items: SalesOrderAddBloc.billType, enabled: fp["cmbBillType"] == true && !state.disabledBillType, onChanged: (v) => bloc.add(BillTypeChanged(v!)))),
-          ],
-        ),
-      ]),
+      _jobHeader(context, state, bloc, fp, width),
       const SizedBox(height: 10),
       _sectionCard(children: [
         _searchField(
           hint: "Customer Name", uniqueId: 'search_customer', value: state.txtCustomer, enabled: fp["txtCustomer"] == true,
+          // a search sheet over the form instead of another page (owner 2026-12-05)
           onSearch: () async {
-            final r = await Navigator.push(context, MaterialPageRoute(builder: (_) => const Customer(Searchby: 1, SearchId: 0))); if (r != null) { AppGlobals.SelectCustomerList = r; }
-            if (r != null) {
-              bloc.add(CustomerSelected(AppGlobals.SelectCustomerList.AccountName, AppGlobals.SelectCustomerList.Id));
-              AppGlobals.SelectCustomerList = CustomerModel.Empty();
+            final picked = await showPickSheet<CustomerModel>(
+              context,
+              title: 'Customer',
+              searchHint: 'Type the customer name or code',
+              autofocus: true,
+              icon: Icons.business_rounded,
+              options: () => [for (final c in AppGlobals.CustomerList) PickOption(c, c.AccountName)],
+              refresh: () => sl<LegacyApiRepository>().SelectCustomer(context),
+              selected: (c) => c.Id == state.custId,
+              recent: _recentCustomers,
+            );
+            if (picked != null) {
+              _recentCustomers
+                ..remove(picked.AccountName)
+                ..insert(0, picked.AccountName);
+              if (_recentCustomers.length > 5) _recentCustomers.removeLast();
+              bloc.add(CustomerSelected(picked.AccountName, picked.Id));
             }
           },
           onClear: () => bloc.add(CustomerSelected('', 0)),
@@ -525,11 +880,16 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
         _searchField(
           hint: "Job Type", uniqueId: 'search_jobtype', value: state.txtJobType, enabled: fp["txtJobType"] == true,
           onSearch: () async {
-            final r = await Navigator.push(context, MaterialPageRoute(builder: (_) => const JobType(Searchby: 1, SearchId: 0))); if (r != null) { AppGlobals.SelectJobTypeList = r; }
-            if (r != null) {
-              bloc.add(JobTypeSelected(AppGlobals.SelectJobTypeList.Name, AppGlobals.SelectJobTypeList.Id));
-              AppGlobals.SelectJobTypeList = JobTypeModel.Empty();
-            }
+            final picked = await showPickSheet<JobTypeModel>(
+              context,
+              title: 'Job type',
+              searchHint: 'Search job type',
+              icon: Icons.work_outline_rounded,
+              options: () => [for (final t in AppGlobals.JobTypeList) PickOption(t, t.Name)],
+              refresh: () => sl<LegacyApiRepository>().SelectJobType(context),
+              selected: (t) => t.Id == state.jobTypeId,
+            );
+            if (picked != null) bloc.add(JobTypeSelected(picked.Name, picked.Id));
           },
           onClear: () => bloc.add(JobTypeSelected('', 0)),
         ),
@@ -537,15 +897,76 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
         _searchField(
           hint: "Job Status", uniqueId: 'search_jobstatus', value: state.txtJobStatus, enabled: fp["txtJobStatus"] == true && state.txtJobType.isNotEmpty,
           onSearch: () async {
-            final r = await Navigator.push(context, MaterialPageRoute(builder: (_) => JobAllStatus(Searchby: 1, SearchId: 0, JobTypeId: state.jobTypeId))); if (r != null) { AppGlobals.SelectAllStatusList = r; }
-            if (r != null) {
-              bloc.add(JobStatusSelected(AppGlobals.SelectAllStatusList.StatusName, AppGlobals.SelectAllStatusList.Status));
-              AppGlobals.SelectAllStatusList = JobAllStatusModel.Empty();
-            }
+            final picked = await showPickSheet<JobAllStatusModel>(
+              context,
+              title: 'Job status',
+              searchHint: 'Search status',
+              icon: Icons.flag_outlined,
+              options: () => _statusOptions(state.statusId),
+              selected: (st) => st.Status == state.statusId,
+            );
+            if (picked != null) bloc.add(JobStatusSelected(picked.StatusName, picked.Status));
           },
           onClear: () => bloc.add(JobStatusSelected('', 0)),
         ),
-        _gap(),
+        // the sea freight card under the status, so the status is not pushed below the screen (owner 2026-12-05)
+        // FCL / LCL and containers, only for sea freight import / export job types
+        SeaFreightCard(isNewJob: state.editId <= 0, enabled: fp["txtJobType"] == true, blNo: state.txtBLCopy),
+      ]),
+      const SizedBox(height: 10),
+      // items (owner 2026-12-05 "easy to add and remove, like the web"): a card per line, tap to change, bin to
+      // remove (with Undo), and Add item opens a product search then a card with the rate filled in
+      _anchor(kItemsFieldId, Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Items & charges${state.productViewList.isEmpty ? '' : ' (${state.productViewList.length})'}',
+                style: AppTypography.bodyLarge(color: colour.brandDark, fontWeight: FontWeight.bold)),
+            if (state.productViewList.isNotEmpty)
+              Text('Total ${state.totalAmount.toStringAsFixed(2)}', style: AppTypography.bodySmall(color: colour.textSub)),
+          ]),
+        ),
+        FilledButton.tonalIcon(
+          key: const Key('add-item'),
+          style: FilledButton.styleFrom(backgroundColor: colour.brandLight, foregroundColor: colour.brand,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+          onPressed: fp["addProduct"] == true ? () => _itemFlow(context) : null,
+          icon: const Icon(Icons.add_rounded, size: 20),
+          label: const Text('Add item'),
+        ),
+      ])),
+      ...state.poPendingRemarks.map((e) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(e, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 13)),
+      )),
+      // TR fill from the quotation (change qp1-tr-fill)
+      TrQuoteNoteCard(
+        note: state.trQuote, lines: state.productViewList, productIds: state.productIds,
+        onUndo: () => bloc.add(TrQuoteUndo()), onUse: ([rate]) => bloc.add(TrQuoteUse(rate)),
+        onAddExtra: (id, rate, name) => bloc.add(TrQuoteAddExtra(id, rate, name)),
+      ),
+      const SizedBox(height: 8),
+      if (state.productViewList.isEmpty)
+        InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: fp["addProduct"] == true ? () => _itemFlow(context) : null,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: colour.border, width: 1.5),
+            ),
+            child: Column(children: [
+              const Icon(Icons.add_shopping_cart_rounded, color: colour.brand),
+              const SizedBox(height: 4),
+              Text('No items yet: tap to add the first one', style: AppTypography.bodySmall(color: colour.textSub)),
+            ]),
+          ),
+        )
+      else
+        for (var i = 0; i < state.productViewList.length; i++) _itemCard(context, state, i),
+      const SizedBox(height: 10),
+      _sectionCard(children: [
         _editField(
           uniqueId: 'txt_remarks', hint: 'Remarks', value: state.txtRemarks, enabled: fp["txtRemarks"] == true,
           onChanged: (v) => bloc.add(UpdateTextField('txtRemarks', v)), minLines: 2, maxLines: 4,
@@ -556,37 +977,6 @@ class _SalesOrderAddBodyState extends State<_SalesOrderAddBody> with TickerProvi
           onChanged: (v) => bloc.add(UpdateTextField('txtDoDescription', v)), minLines: 3, maxLines: 5, keyboardType: TextInputType.multiline,
         ),
       ]),
-      const SizedBox(height: 10),
-      Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: state.poPendingRemarks.map((e) => Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Text(e, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 13)),
-              )).toList(),
-            ),
-          ),
-
-            Row(
-              children: [
-                _iconBtn(icon: Icons.library_add_sharp, enabled: fp["addProduct"] == true, onTap: () => _showProductDialog(context, state, -1)),
-                const SizedBox(width: 8),
-                _iconBtn(icon: Icons.library_books_rounded, enabled: true, onTap: () => bloc.add(ToggleProductView())),
-              ],
-            ),
-          ],
-        ),
-      if (state.visibleProductview) ...[
-        const SizedBox(height: 6),
-        _productHeader(),
-        const SizedBox(height: 4),
-        if (state.productViewList.isEmpty) _emptyProducts()
-        else ...state.productViewList.asMap().entries.map((e) => _productRow(context, state, e.key, e.value, bloc)),
-      ],
     ]);
   }
 
@@ -622,11 +1012,50 @@ if (navResult1 != null) { AppGlobals.SelectedCommodityName = navResult1; }
             const SizedBox(width: 10),
             Expanded(flex: 5, child: _styledDropdown<String>(value: state.dropdownValueTruckSize, items: SalesOrderAddBloc.truckSizeList, enabled: true, onChanged: (v) => bloc.add(UpdateDropdown('dropdownValueTruckSize', v)))),
           ]),
+        // the day the customer asks the clearance for; also shown when the job already holds one
+        if (state.visibleClearanceDate || state.clearanceDate.isNotEmpty) ...[
+          _gap(),
+          Row(children: [
+            Expanded(flex: 2, child: _labelText('Clearance Date')),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 5,
+              child: KeyedSubtree(
+                key: const ValueKey('clearance_date'),
+                child: _dateTapBox(
+                  date: state.clearanceDate.isEmpty ? 'Select date' : clearanceDayText(state.clearanceDate),
+                  onTap: () async {
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: DateTime.tryParse(state.clearanceDate) ?? now,
+                      firstDate: DateTime(now.year - 2),
+                      lastDate: DateTime(now.year + 3),
+                    );
+                    if (picked != null) bloc.add(ClearanceDateSelected(DateFormat('yyyy-MM-dd').format(picked)));
+                  },
+                ),
+              ),
+            ),
+            if (state.clearanceDate.isNotEmpty)
+              IconButton(
+                tooltip: 'Clear the Clearance Date',
+                icon: const Icon(Icons.close_rounded, size: 20),
+                onPressed: () => bloc.add(ClearanceDateSelected('')),
+              ),
+          ]),
+        ],
         if (state.visibleAWBNo) ...[
           _gap(), _editField(uniqueId: 'txt_awbno', hint: 'AWB NO', value: state.txtAWBNo, enabled: fp["txtAWBNo"] == true, onChanged: (v) => bloc.add(UpdateTextField('txtAWBNo', v))),
         ],
-        if (state.visibleBLCopy) ...[
-          _gap(), _editField(uniqueId: 'txt_blcopy', hint: 'BL Copy', value: state.txtBLCopy, enabled: fp["txtBLCopy"] == true, onChanged: (v) => bloc.add(UpdateTextField('txtBLCopy', v))),
+        // sea freight jobs always show the job's own BL Copy box: it is must once FCL / LCL is chosen
+        if (state.visibleBLCopy || context.watch<SeaFreightCubit>().state.mode != null) ...[
+          _gap(), _editField(uniqueId: 'txt_blcopy',
+              hint: context.watch<SeaFreightCubit>().state.draft.freightLoad.isNotEmpty &&
+                      context.watch<SeaFreightCubit>().state.mode != null
+                  ? 'BL Copy *'
+                  : 'BL Copy',
+              value: state.txtBLCopy, enabled: fp["txtBLCopy"] == true, onChanged: (v) => bloc.add(UpdateTextField('txtBLCopy', v))),
         ],
         _gap(),
         _searchField(
@@ -655,6 +1084,8 @@ if (navResult2 != null) { AppGlobals.SelectedCargoName = navResult2; }
 
     return _tabScroll(children: [
       _sectionCard(children: [
+        ..._vesselStatus(bloc, off: false, value: state.loadVesselStatus, enabled: fp["txtLPort"] == true),
+        ..._berthOrBoat(bloc, off: false, choice: state.loadBy, boatName: state.boatName, enabled: fp["txtLPort"] == true),
         if (state.visibleLETA) ...[ _dateCheckRow(context: context, label: "ETA", dateStr: state.dtpLETAdate, checkValue: state.checkBoxValueLETA, checkKey: 'checkBoxValueLETA', dateKey: 'dtpLETAdate', enabled: fp["chkLETA"] == true, bloc: bloc, showTime: true), _gap() ],
         if (state.visibleLETB) ...[ _dateCheckRow(context: context, label: "ETB", dateStr: state.dtpLETBdate, checkValue: state.checkBoxValueLETB, checkKey: 'checkBoxValueLETB', dateKey: 'dtpLETBdate', enabled: fp["chkLETB"] == true, bloc: bloc, showTime: true), _gap() ],
         if (state.visibleLETD) ...[ _dateCheckRow(context: context, label: "ETD", dateStr: state.dtpLETDdate, checkValue: state.checkBoxValueLETD, checkKey: 'checkBoxValueLETD', dateKey: 'dtpLETDdate', enabled: fp["chkLETD"] == true, bloc: bloc, showTime: true), _gap() ],
@@ -726,6 +1157,8 @@ if (navResult4 != null) { AppGlobals.SelectedVesselTypeName = navResult4; }
 
     return _tabScroll(children: [
       _sectionCard(children: [
+        ..._vesselStatus(bloc, off: true, value: state.offVesselStatus, enabled: fp["txtOPort"] == true),
+        ..._berthOrBoat(bloc, off: true, choice: state.offLoadBy, boatName: state.offBoatName, enabled: fp["txtOPort"] == true),
         if (state.visibleOETA) ...[ _dateCheckRow(context: context, label: "ETA", dateStr: state.dtpOETAdate, checkValue: state.checkBoxValueOETA, checkKey: 'checkBoxValueOETA', dateKey: 'dtpOETAdate', enabled: fp["chkOETA"] == true, bloc: bloc, showTime: true), _gap() ],
         if (state.visibleOETB) ...[ _dateCheckRow(context: context, label: "ETB", dateStr: state.dtpOETBdate, checkValue: state.checkBoxValueOETB, checkKey: 'checkBoxValueOETB', dateKey: 'dtpOETBdate', enabled: fp["chkLETB"] == true, bloc: bloc, showTime: true), _gap() ],
         if (state.visibleOETD) ...[ _dateCheckRow(context: context, label: "ETD", dateStr: state.dtpOETDdate, checkValue: state.checkBoxValueOETD, checkKey: 'checkBoxValueOETD', dateKey: 'dtpOETDdate', enabled: fp["chkLETD"] == true, bloc: bloc, showTime: true), _gap() ],
@@ -1032,6 +1465,7 @@ if (navResult8 != null) { AppGlobals.SelectEmployeeList = navResult8; }
                 Expanded(child: _editField(uniqueId: 'txt_enref_$fwNum', hint: 'R.No $fwNum', value: enRef, enabled: fp[enKey] == true, onChanged: (v) => bloc.add(UpdateTextField(enKey, v)))), const SizedBox(width: 10),
                 Expanded(child: _editField(uniqueId: 'txt_exref_$fwNum', hint: 'EX.Ref $fwNum', value: exRef, enabled: fp[exKey] == true, onChanged: (v) => bloc.add(UpdateTextField(exKey, v)))),
               ]), _gap(),
+              if (_jobTypeBoxShown('SEAL BY', sealEmpValue)) ...[
               _searchField(
                 hint: "Seal By", uniqueId: 'search_seal_$fwNum', value: sealEmpValue, enabled: fp["txtSealByEmp$fwNum"] == true,
                 onSearch: () async {
@@ -1045,6 +1479,8 @@ if (navResult9 != null) { AppGlobals.SelectEmployeeList = navResult9; }
                 },
                 onClear: () => bloc.add(sealEvent('', 0)),
               ), _gap(),
+              ],
+              if (_jobTypeBoxShown('BREAK SEAL BY', breakEmpValue)) ...[
               _searchField(
                 hint: "B.Seal By", uniqueId: 'search_bseal_$fwNum', value: breakEmpValue, enabled: fp["txtBreakByEmp$fwNum"] == true,
                 onSearch: () async {
@@ -1058,6 +1494,7 @@ if (navResult10 != null) { AppGlobals.SelectEmployeeList = navResult10; }
                 },
                 onClear: () => bloc.add(breakEvent('', 0)),
               ), _gap(),
+              ],
               Row(children: [
                 Expanded(child: _editField(uniqueId: 'txt_s1_$fwNum', hint: 'S1', value: s1Value, enabled: fp[s1Key] == true, onChanged: (v) => bloc.add(UpdateTextField(s1Key, v)))), const SizedBox(width: 10),
                 Expanded(child: _editField(uniqueId: 'txt_s2_$fwNum', hint: 'S2', value: s2Value, enabled: fp[s2Key] == true, onChanged: (v) => bloc.add(UpdateTextField(s2Key, v)))),
@@ -1197,33 +1634,120 @@ if (navResult10 != null) { AppGlobals.SelectEmployeeList = navResult10; }
     );
   }
 
-  Widget _tabScroll({required List<Widget> children}) => ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 100), children: children);
+  // every box is built (not lazily) so the review's Fix can scroll to one below the screen
+  Widget _tabScroll({required List<Widget> children}) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 100),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children));
   Widget _sectionCard({required List<Widget> children}) => Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: colour.border), boxShadow: const [BoxShadow(color: Color(0x0A1555F3), blurRadius: 8, offset: Offset(0, 2))]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));
   Widget _sectionLabel(String t) => Text(t, style: AppTypography.bodySmall(color: colour.textSub));
   Widget _labelText(String t) => Text(t, style: AppTypography.bodyLarge(color: colour.textMain));
   Widget _gap() => const SizedBox(height: 10);
+
+  /// Vessel Status for one side: one tap, three choices; tapping the picked one again clears it
+  /// (change sale-order-vessel-status).
+  List<Widget> _vesselStatus(SalesOrderAddBloc bloc, {required bool off, required String value, required bool enabled}) {
+    return [
+      _twoWaySwitch(
+        label: 'Vessel Status', keyPrefix: off ? 'o_vessel_status' : 'l_vessel_status', choices: kVesselStatuses, value: value, enabled: enabled,
+        onPick: (v) => bloc.add(VesselStatusSelected(off: off, value: v)),
+      ),
+      _gap(),
+    ];
+  }
+
+  /// Berth or Boat for one side, and - only for BOAT - whose boat (change sale-order-web-parity).
+  /// Two taps at most: a two-way switch each, no search page for two choices. Tapping the picked
+  /// choice again clears it.
+  List<Widget> _berthOrBoat(SalesOrderAddBloc bloc,
+      {required bool off, required String choice, required String boatName, required bool enabled}) {
+    return [
+      _twoWaySwitch(
+        label: 'Berth or Boat', keyPrefix: off ? 'o_berth_or_boat' : 'l_berth_or_boat', choices: kBerthOrBoat, value: choice, enabled: enabled,
+        onPick: (v) => bloc.add(BerthOrBoatSelected(off: off, value: v)),
+      ),
+      _gap(),
+      if (choice == kBoat) ...[
+        _twoWaySwitch(
+          label: 'Boat Name', keyPrefix: off ? 'o_boat_name' : 'l_boat_name', choices: kBoatNames, value: boatName, enabled: enabled,
+          onPick: (v) => bloc.add(BoatNameSelected(off: off, value: v)),
+        ),
+        _gap(),
+      ],
+    ];
+  }
+
+  Widget _twoWaySwitch({
+    required String label, required String keyPrefix, required List<String> choices,
+    required String value, required bool enabled, required ValueChanged<String> onPick,
+  }) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionLabel(label),
+      const SizedBox(height: 6),
+      Row(children: [
+        for (var i = 0; i < choices.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Semantics(
+              button: true, selected: value == choices[i], label: '$label ${choices[i]}',
+              child: InkWell(
+                key: ValueKey('${keyPrefix}_${choices[i]}'),
+                borderRadius: BorderRadius.circular(10),
+                onTap: enabled ? () => onPick(value == choices[i] ? '' : choices[i]) : null,
+                child: Container(
+                  height: 44, alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: value == choices[i] ? colour.brand : Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: value == choices[i] ? colour.brand : colour.border),
+                  ),
+                  child: Text(choices[i],
+                      style: AppTypography.bodySmall(color: value == choices[i] ? Colors.white : (enabled ? colour.textMain : colour.textSub))
+                          .copyWith(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ]),
+    ]);
+  }
+
+  /// Whether the job type ticks this box on the web's JobType Fields page ("SEAL BY", "BREAK SEAL BY").
+  /// A box that already holds a value is always shown, so data is never out of sight.
+  bool _jobTypeBoxShown(String name, String value) =>
+      value.trim().isNotEmpty || AppGlobals.JobTypeDetailsList.any((d) => d.Description.trim().toUpperCase() == name);
   Widget _divider() => const Divider(color: colour.border, thickness: 1);
-  Widget _readonlyBox(String val) => Container(key: ValueKey('readonly_$val'), height: 44, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: colour.brandLight, borderRadius: BorderRadius.circular(10), border: Border.all(color: colour.border)), alignment: Alignment.centerLeft, child: Text(val, style: AppTypography.bodyLarge(color: colour.brandDark)));
   Widget _dateTapBox({required String date, required VoidCallback? onTap}) => GestureDetector(onTap: onTap, child: Container(height: 44, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: colour.brandLight, borderRadius: BorderRadius.circular(10), border: Border.all(color: colour.border)), child: Row(children: [const Icon(Icons.calendar_today_rounded, color: colour.brand, size: 15), const SizedBox(width: 8), Flexible(child: Text(date, style: AppTypography.bodyLarge(color: colour.brandDark)))])));
 
   Widget _searchField({required String hint, required String uniqueId, required String value, required bool enabled, required VoidCallback onSearch, required VoidCallback onClear}) {
     final action = enabled ? (value.isEmpty ? onSearch : onClear) : null;
-    return GestureDetector(
+    return _anchor(uniqueId, GestureDetector(
       key: ValueKey(uniqueId),
       onTap: action,
       child: Container(
-        height: 46, decoration: BoxDecoration(color: enabled ? Colors.white : colour.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: enabled ? colour.border : colour.border.withValues(alpha: 0.3))),
+        constraints: const BoxConstraints(minHeight: 50), decoration: BoxDecoration(color: enabled ? Colors.white : colour.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: enabled ? colour.border : colour.border.withValues(alpha: 0.3))),
         child: Row(children: [
           const SizedBox(width: 12),
-          Expanded(child: Text(value.isEmpty ? hint : value, style: AppTypography.bodyLarge(color: value.isEmpty ? colour.textSub.withValues(alpha: 0.45) : colour.textMain), overflow: TextOverflow.ellipsis)),
+          // a filled box keeps its name above the value, so the user can tell which box it is (owner 2026-12-05)
+          Expanded(
+            child: value.isEmpty
+                ? Text(hint, style: AppTypography.bodyLarge(color: colour.textSub.withValues(alpha: 0.45)), overflow: TextOverflow.ellipsis)
+                : Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(hint, style: AppTypography.bodySmall(color: colour.textSub).copyWith(fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(value, style: AppTypography.bodyLarge(color: colour.textMain), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ]),
+                  ),
+          ),
           Padding(padding: const EdgeInsets.all(10), child: Icon(value.isEmpty ? Icons.search_rounded : Icons.close_rounded, color: enabled ? colour.brand : colour.textSub.withValues(alpha: 0.25), size: 20)),
         ]),
       ),
-    );
+    ));
   }
 
   Widget _editField({required String hint, required String uniqueId, required String value, required bool enabled, required ValueChanged<String> onChanged, int minLines = 1, int? maxLines = 1, TextInputType keyboardType = TextInputType.text}) {
-    return TextField(
+    return _anchor(uniqueId, TextField(
       controller: _getController(uniqueId, value),
       enabled: enabled,
       onChanged: onChanged,
@@ -1233,11 +1757,13 @@ if (navResult10 != null) { AppGlobals.SelectEmployeeList = navResult10; }
       textCapitalization: TextCapitalization.characters,
       style: AppTypography.bodyLarge(color: colour.textMain),
       decoration: _inputDecoration(hint, enabled),
-    );
+    ));
   }
 
   InputDecoration _inputDecoration(String hint, bool enabled) => InputDecoration(
-        hintText: hint, hintStyle: AppTypography.bodyLarge(color: colour.textSub.withValues(alpha: 0.45)),
+        // the name floats above the text once typed (owner 2026-12-05: filled boxes lost their name)
+        labelText: hint, labelStyle: AppTypography.bodyLarge(color: colour.textSub.withValues(alpha: 0.6)),
+        floatingLabelStyle: AppTypography.bodySmall(color: colour.brand),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         filled: true, fillColor: enabled ? Colors.white : colour.surface,
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: colour.border)),
@@ -1246,18 +1772,18 @@ if (navResult10 != null) { AppGlobals.SelectEmployeeList = navResult10; }
       );
 
   Widget _addressMultiField({required String hint, required String uniqueId, required String value, required bool enabled, required ValueChanged<String> onChanged, VoidCallback? onSearch, VoidCallback? onClear}) {
-    return Container(
+    return _anchor(uniqueId, Container(
       constraints: const BoxConstraints(minHeight: 110), decoration: BoxDecoration(color: enabled ? Colors.white : colour.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: colour.border)),
       child: TextField(
         controller: _getController(uniqueId, value),
         enabled: enabled, onChanged: onChanged, maxLines: null, minLines: 4, textCapitalization: TextCapitalization.characters,
         style: AppTypography.bodyLarge(color: colour.textMain).copyWith(height: 1.4),
         decoration: InputDecoration(
-          hintText: hint, hintStyle: AppTypography.bodyLarge(color: colour.textSub.withValues(alpha: 0.45)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14), border: InputBorder.none,
+          labelText: hint, labelStyle: AppTypography.bodyLarge(color: colour.textSub.withValues(alpha: 0.6)), floatingLabelStyle: AppTypography.bodySmall(color: colour.brand), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14), border: InputBorder.none,
           suffixIcon: onSearch != null ? GestureDetector(onTap: value.isEmpty ? onSearch : onClear, child: Padding(padding: const EdgeInsets.all(8), child: Icon(value.isEmpty ? Icons.search_rounded : Icons.close_rounded, color: colour.brand, size: 24))) : null,
         ),
       ),
-    );
+    ));
   }
 
   Widget _styledDropdown<T>({required T? value, required List<T> items, required bool enabled, required ValueChanged<T?> onChanged}) => Container(
@@ -1270,7 +1796,7 @@ if (navResult10 != null) { AppGlobals.SelectEmployeeList = navResult10; }
   Widget _dateCheckRow({required BuildContext context, required String label, required String dateStr, required bool checkValue, required String checkKey, required String dateKey, required bool enabled, required SalesOrderAddBloc bloc, bool showTime = false}) {
     // 1. ADDED ':ss' TO FORMAT SO SECONDS ARE VISIBLE IN UI
     final fmt = showTime ? "dd-MM-yyyy HH:mm:ss" : "dd-MM-yyyy";
-    return Row(children: [
+    return _anchor(dateKey, Row(children: [
       SizedBox(width: 90, child: Text(label, style: AppTypography.bodySmall(color: colour.textMain))),
       Expanded(
         child: GestureDetector(
@@ -1316,17 +1842,174 @@ if (navResult10 != null) { AppGlobals.SelectEmployeeList = navResult10; }
       ),
       const SizedBox(width: 8),
       Transform.scale(scale: 1.1, child: Checkbox(value: checkValue, activeColor: colour.brand, side: const BorderSide(color: colour.border, width: 1.5), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)), onChanged: enabled ? (v) => bloc.add(UpdateCheckbox(checkKey, v!)) : null)),
-    ]);
+    ]));
   }
 
-  Widget _iconBtn({required IconData icon, required bool enabled, required VoidCallback onTap}) => GestureDetector(onTap: enabled ? onTap : null, child: Container(width: 40, height: 40, decoration: BoxDecoration(color: enabled ? colour.brandLight : colour.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: enabled ? colour.border : colour.border.withValues(alpha: 0.3))), child: Icon(icon, color: enabled ? colour.brand : colour.textSub.withValues(alpha: 0.3), size: 22)));
 
 
-  void _showProductDialog(BuildContext context, SalesOrderAddLoaded state, int editIndex) {
+  /// Products from the shared Java item master, as a search sheet (the code is searched too).
+  Future<ItemDraft?> _pickProduct(BuildContext context, {ItemDraft? keep}) async {
+    final picked = await showPickSheet<ProductModel>(
+      context,
+      title: keep == null ? 'Add item' : 'Change item',
+      searchHint: 'Search product name or code',
+      autofocus: true,
+      icon: Icons.inventory_2_outlined,
+      options: () => [
+        for (final p in AppGlobals.ProductList)
+          PickOption(p, p.ProductName,
+              keywords: p.Productcode,
+              note: [if (p.Productcode.trim().isNotEmpty) p.Productcode.trim(), if (p.SaleRate > 0) p.SaleRate.toStringAsFixed(2)]
+                  .join(' · ')),
+      ],
+      refresh: () => sl<LegacyApiRepository>().SelectProductList(context),
+      selected: (p) => p.Id == keep?.productId,
+    );
+    if (picked == null) return null;
+    // the product's sale rate is filled in, as on the web; the quantity and GST typed so far are kept
+    return ItemDraft(
+      productId: picked.Id,
+      code: picked.Productcode,
+      name: picked.ProductName,
+      qty: keep?.qty ?? 1,
+      rate: picked.SaleRate > 0 ? picked.SaleRate : (keep?.rate ?? 0),
+      gst: keep?.gst ?? picked.GST,
+    );
+  }
+
+  /// The customer's quoted / usual rates of one product (the web's rate suggestions); null without a customer.
+  Future<List<ItemRates>> Function()? _ratesFor(SalesOrderAddLoaded s, int productId) {
+    if (s.custId <= 0 || productId <= 0 || !sl.isRegistered<ChargesHintApi>()) return null;
+    final request = ChargeRatesRequest(
+      customerId: s.custId,
+      jobTypeId: s.jobTypeId,
+      port: s.txtLPort.trim().isNotEmpty ? s.txtLPort.trim() : s.txtOPort.trim(),
+      origin: s.txtOrigin.trim(),
+      destination: s.txtDestination.trim(),
+      weight: s.txtWeight.trim(),
+      symbolId: JsonRead.integer(s.loadedMaster['symbolId']),
+      itemIds: [productId],
+      quantity: s.txtQuantity.trim(),
+    );
+    return () => sl<ChargesHintApi>().rates(request);
+  }
+
+  /// Add an item ([index] null: product search first) or change line [index]; "Add & next" keeps going.
+  Future<void> _itemFlow(BuildContext context, {int? index}) async {
     final bloc = context.read<SalesOrderAddBloc>();
-    if (editIndex >= 0) { bloc.add(PrepareProductEdit(editIndex)); } else { bloc.add(ClearProduct()); }
-    showDialog(barrierDismissible: false, context: context, builder: (ctx) => BlocProvider.value(value: bloc, child: _ProductDialog(activeField: _activeNumpadField)));
+    ItemDraft? draft;
+    if (index == null) {
+      draft = await _pickProduct(context);
+    } else {
+      final s = bloc.state;
+      if (s is! SalesOrderAddLoaded || index >= s.productViewList.length) return;
+      final p = s.productViewList[index];
+      draft = ItemDraft(
+        productId: index < s.productIds.length ? s.productIds[index] : p.ItemMasterRefId,
+        code: p.ProductCode,
+        name: p.ProductName,
+        qty: p.ItemQty,
+        rate: p.SalesRate,
+        gst: p.TaxPercent,
+      );
+    }
+    while (draft != null) {
+      if (!context.mounted) return;
+      final s = bloc.state;
+      if (s is! SalesOrderAddLoaded) return;
+      final choice = await showItemSheet(context, draft,
+          isNew: index == null,
+          loadRates: _ratesFor(s, draft.productId),
+          // the rate log (as the web): what was shown and which chip was tapped, sent after the save
+          onRatesShown: (r) => bloc.add(RatesShown(r)),
+          onRateChosen: (id, choice) => bloc.add(RateChosen(id, choice)));
+      if (!context.mounted) return;
+      switch (choice) {
+        case null:
+          return;
+        case ItemChangeProduct(draft: final d):
+          draft = await _pickProduct(context, keep: d) ?? d;
+        case ItemSave(draft: final d, :final next):
+          bloc.add(SaveProductLine(
+              index: index, productId: d.productId, code: d.code, name: d.name, qty: d.qty, rate: d.rate, gst: d.gst));
+          if (!next) return;
+          index = null;
+          draft = await _pickProduct(context);
+        case ItemRemove():
+          if (index != null) _removeItem(context, s, index);
+          return;
+      }
+    }
   }
+
+  /// Removes line [i] at once, with Undo on the snack bar.
+  void _removeItem(BuildContext context, SalesOrderAddLoaded s, int i) {
+    if (i >= s.productViewList.length) return;
+    final bloc = context.read<SalesOrderAddBloc>();
+    final line = s.productViewList[i];
+    final id = i < s.productIds.length ? s.productIds[i] : line.ItemMasterRefId;
+    bloc.add(RemoveProduct(i));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('${line.ProductName} removed'),
+        action: SnackBarAction(label: 'Undo', onPressed: () => bloc.add(RestoreProduct(i, line, id))),
+      ));
+  }
+
+  /// One item line: name, qty x rate (+ GST), amount; tap to change, bin to remove.
+  Widget _itemCard(BuildContext context, SalesOrderAddLoaded s, int i) {
+    final p = s.productViewList[i];
+    final noPrice = !(p.SalesRate > 0) || !(p.ItemQty > 0);
+    String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+    final canEdit = s.fieldPermission["addProduct"] == true;
+    return Padding(
+      key: ValueKey('item-card-$i'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: canEdit ? () => _itemFlow(context, index: i) : null,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: noPrice ? Colors.orange.shade300 : colour.border),
+            ),
+            child: Row(children: [
+              CircleAvatar(
+                radius: 15,
+                backgroundColor: colour.brandLight,
+                child: Text('${i + 1}', style: AppTypography.bodySmall(color: colour.brand).copyWith(fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(p.ProductName, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: AppTypography.bodyLarge(color: colour.textMain, fontWeight: FontWeight.w600)),
+                  Text('${n(p.ItemQty)} × ${p.SalesRate.toStringAsFixed(2)}${p.TaxPercent != 0 ? ' + GST ${n(p.TaxPercent)}%' : ''}',
+                      style: AppTypography.bodySmall(color: colour.textSub)),
+                  if (noPrice)
+                    Text('No price yet', style: AppTypography.bodySmall(color: Colors.orange.shade800)),
+                ]),
+              ),
+              Text(p.Amount.toStringAsFixed(2),
+                  style: AppTypography.bodyLarge(color: colour.brandDark, fontWeight: FontWeight.bold)),
+              IconButton(
+                key: Key('item-delete-$i'),
+                tooltip: 'Remove',
+                onPressed: canEdit ? () => _removeItem(context, s, i) : null,
+                icon: const Icon(Icons.delete_outline_rounded, color: colour.red, size: 22),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showPickUpList(BuildContext context, SalesOrderAddLoaded state) {
     final bloc = context.read<SalesOrderAddBloc>();
     showDialog(barrierDismissible: false, context: context, builder: (ctx) => BlocProvider.value(value: bloc, child: const _AddressListDialog(title: "PickUp Address & Qty List", isPickUp: true)));
@@ -1336,100 +2019,8 @@ if (navResult10 != null) { AppGlobals.SelectEmployeeList = navResult10; }
     showDialog(barrierDismissible: false, context: context, builder: (ctx) => BlocProvider.value(value: bloc, child: const _AddressListDialog(title: "Delivery Address & Qty List", isPickUp: false)));
   }
 
-  Widget _productHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Palette.blue700, Palette.blue400]), borderRadius: BorderRadius.circular(10)),
-      child: Row(children: [_ph('S', flex: 1), _ph('Code', flex: 2), _ph('Description', flex: 4), _ph('Qty', flex: 1), _ph('Rate', flex: 2), _ph('GST', flex: 2), _ph('Amount', flex: 2, align: TextAlign.right), _ph('', flex: 2)]),
-    );
-  }
-  Widget _ph(String t, {int flex = 1, TextAlign align = TextAlign.left}) => Expanded(flex: flex, child: Text(t, textAlign: align, style: AppTypography.bodySmall(color: Colors.white)));
-  Widget _emptyProducts() => Container(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('No products added', style: AppTypography.bodyLarge(color: colour.textSub))));
-  Widget _productRow(BuildContext context, SalesOrderAddLoaded state, int index, dynamic p, SalesOrderAddBloc bloc) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: colour.border)),
-      child: Row(children: [
-        Expanded(flex: 1, child: Text('${index + 1}', style: AppTypography.bodySmall(color: colour.brand))),
-        Expanded(flex: 2, child: Text(p.ProductCode.toString(), style: AppTypography.bodySmall(color: colour.brand), overflow: TextOverflow.ellipsis)),
-        Expanded(flex: 4, child: Text(p.ProductName.toString(), style: AppTypography.bodySmall(color: colour.textMain), overflow: TextOverflow.ellipsis)),
-        Expanded(flex: 1, child: Text('${p.ItemQty}', style: AppTypography.bodySmall(color: colour.textSub))),
-        Expanded(flex: 2, child: Text('${p.SalesRate}', style: AppTypography.bodySmall(color: colour.textSub), overflow: TextOverflow.ellipsis)),
-        Expanded(flex: 2, child: Text('${p.TaxPercent}%', style: AppTypography.bodySmall(color: colour.textSub))),
-        Expanded(flex: 2, child: Text('${p.Amount}', textAlign: TextAlign.right, style: AppTypography.bodySmall(color: colour.brand))),
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          GestureDetector(onTap: () => _showProductDialog(context, state, index), child: Padding(padding: EdgeInsets.symmetric(horizontal: 2), child: Icon(Icons.edit_rounded, color: colour.brand, size: 18))),
-          GestureDetector(onTap: () => bloc.add(RemoveProduct(index)), child: Padding(padding: EdgeInsets.symmetric(horizontal: 2), child: Icon(Icons.delete_rounded, color: colour.red, size: 18))),
-        ]),
-      ]),
-    );
-  }
 }
 
-class _ProductDialog extends StatefulWidget {
-  final String activeField;
-  const _ProductDialog({required this.activeField});
-  @override State<_ProductDialog> createState() => _ProductDialogState();
-}
-class _ProductDialogState extends State<_ProductDialog> {
-  late String _activeField;
-  @override void initState() { super.initState(); _activeField = widget.activeField; }
-  @override Widget build(BuildContext context) {
-    final double width = MediaQuery.of(context).size.width;
-    final double height = MediaQuery.of(context).size.height;
-    return BlocBuilder<SalesOrderAddBloc, SalesOrderAddState>(builder: (context, state) {
-      if (state is! SalesOrderAddLoaded) return const SizedBox();
-      final bloc = context.read<SalesOrderAddBloc>();
-      return Dialog(
-        backgroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          width: width * 0.95, height: height * 0.92, padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            Row(children: [
-              Container(width: 36, height: 36, decoration: BoxDecoration(color: colour.brandLight, borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.add_shopping_cart_rounded, color: colour.brand, size: 20)),
-              const SizedBox(width: 10), Text("Add Product", style: AppTypography.heading2(color: colour.textMain)),
-              const Spacer(),
-              GestureDetector(onTap: () { bloc.add(ClearProduct()); Navigator.of(context, rootNavigator: true).pop(); }, child: Container(width: 32, height: 32, decoration: BoxDecoration(color: colour.surface, borderRadius: BorderRadius.circular(8), border: Border.all(color: colour.border)), child: const Icon(Icons.close_rounded, color: colour.textSub, size: 18))),
-            ]),
-            const SizedBox(height: 12), const Divider(color: colour.border), const SizedBox(height: 8),
-            Expanded(flex: 3, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _roField("Product Code", state.txtProductCode), const SizedBox(height: 8),
-              _searchableField(
-                hint: "Product Description", value: state.txtProductDescription,
-                onSearch: () async {
-                  final r = await Navigator.push(context, MaterialPageRoute(builder: (_) => const Product(Searchby: 1, SearchId: 0))); if (r != null) { AppGlobals.SelectProductList = r; }
-                  if (r != null) {
-                    bloc.add(ProductSelected(AppGlobals.SelectProductList.ProductName, AppGlobals.SelectProductList.Productcode, AppGlobals.SelectProductList.Id));
-                    AppGlobals.SelectProductList = ProductModel.Empty();
-                    if (!context.mounted) return;
-                    Navigator.of(context, rootNavigator: true).pop();
-                    if (!context.mounted) return;
-                    showDialog(context: context, barrierDismissible: false, builder: (ctx) => BlocProvider.value(value: bloc, child: _ProductDialog(activeField: _activeField)));
-                  }
-                },
-                onClear: () => bloc.add(ClearProduct()),
-              ),
-              const SizedBox(height: 8), _numField("Qty", state.txtProductQty, 'qty'), const SizedBox(height: 6), _numField("Sale Rate", state.txtProductSaleRate, 'saleRate'), const SizedBox(height: 6), _numField("GST", state.txtProductGst, 'gst'), const SizedBox(height: 6),
-              Container(height: 44, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: colour.brandLight, borderRadius: BorderRadius.circular(10), border: Border.all(color: colour.brand.withValues(alpha: 0.3))), child: Row(children: [Text('Amount : ', style: AppTypography.bodySmall(color: colour.textSub)), Text(state.txtProductAmount, style: AppTypography.heading2(color: colour.brand))])),
-            ]))),
-            const SizedBox(height: 10),
-            Expanded(flex: 4, child: Container(decoration: BoxDecoration(color: colour.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: colour.border)), padding: const EdgeInsets.all(8), child: Column(children: [
-              _numRow(['1', '2', '3'], bloc), _numRow(['4', '5', '6'], bloc), _numRow(['7', '8', '9'], bloc), _numRow(['CLR', '0', 'C'], bloc),
-              Row(children: [_numBtn('Add', () { bloc.add(AddProduct()); Navigator.of(context, rootNavigator: true).pop(); }, isAction: true), _numBtn('Reset', () => bloc.add(ClearProduct()), isAction: true)]),
-            ]))),
-          ]),
-        ),
-      );
-    });
-  }
-  Widget _roField(String hint, String value) => Container(height: 44, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: colour.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: colour.border)), alignment: Alignment.centerLeft, child: Text(value.isEmpty ? hint : value, style: AppTypography.bodyLarge(color: value.isEmpty ? colour.textSub : colour.textMain)));
-  Widget _searchableField({required String hint, required String value, required VoidCallback onSearch, required VoidCallback onClear}) => Container(height: 46, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: colour.border)), child: Row(children: [const SizedBox(width: 12), Expanded(child: Text(value.isEmpty ? hint : value, style: AppTypography.bodyLarge(color: value.isEmpty ? colour.textSub.withValues(alpha: 0.45) : colour.textMain), overflow: TextOverflow.ellipsis)), GestureDetector(onTap: value.isEmpty ? onSearch : onClear, child: Padding(padding: const EdgeInsets.all(10), child: Icon(value.isEmpty ? Icons.search_rounded : Icons.close_rounded, color: colour.brand, size: 20)))]));
-  Widget _numField(String hint, String value, String fieldKey) {
-    final active = _activeField == fieldKey;
-    return GestureDetector(onTap: () => setState(() => _activeField = fieldKey), child: Container(height: 44, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: active ? colour.brandLight : Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: active ? colour.brand : colour.border, width: active ? 1.5 : 1)), child: Row(children: [Expanded(child: Text(value.isEmpty ? hint : value, style: AppTypography.bodyLarge(color: value.isEmpty ? colour.textSub.withValues(alpha: 0.45) : colour.textMain))), if (active) Container(width: 2, height: 18, color: colour.brand)])));
-  }
-  Widget _numRow(List<String> keys, SalesOrderAddBloc bloc) => Expanded(child: Row(children: keys.map((k) => _numBtn(k, () => bloc.add(KeyPress(k, _activeField)))).toList()));
-  Widget _numBtn(String label, VoidCallback onPressed, {bool isAction = false}) => Expanded(child: Padding(padding: const EdgeInsets.all(3), child: GestureDetector(onTap: onPressed, child: Container(decoration: BoxDecoration(color: isAction ? colour.brand : Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: isAction ? colour.brand : colour.border), boxShadow: [BoxShadow(color: isAction ? colour.brand.withValues(alpha: 0.2) : Colors.black.withValues(alpha: 0.04), blurRadius: 4, offset: const Offset(0, 2))]), alignment: Alignment.center, child: Text(label, style: AppTypography.heading2(color: isAction ? Colors.white : colour.textMain))))));
-}
 class _AddressListDialog extends StatelessWidget {
   final String title;
   final bool isPickUp;

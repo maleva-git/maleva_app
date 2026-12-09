@@ -7,7 +7,6 @@ import 'package:maleva/core/utils/app_globals.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
-import 'package:maleva/core/models/shared/menu_master_model.dart';
 
 class MobileDesign extends StatelessWidget {
   const MobileDesign({super.key});
@@ -23,9 +22,8 @@ class MobileDesign extends StatelessWidget {
               p.errorMessage != c.errorMessage,
 
           listener: (context, state) {
-            if (state.loginSuccess && state.role != null) {
-              Navigator.pushReplacementNamed(context, state.role!);
-            }
+            // Going to the dashboard is LoginPage's job (by role, through the app router). The old named route here
+            // used the Rules Type, which is empty for some users and crashed ("route named \"\""), owner 2026-11-26.
             if (state.errorMessage?.isNotEmpty == true) {
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text(state.errorMessage!),

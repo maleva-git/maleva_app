@@ -1,3 +1,4 @@
+import 'package:maleva/features/vessel_schedule/job_time_change_mark.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -260,6 +261,8 @@ class _SaleUpdateTabState extends State<SaleUpdateTab> {
                       ),
                     ],
                   ),
+                  // A vessel time changed from Vessel Schedule and not seen yet (change vessel-schedule-tab).
+                  JobTimeChangeMark(saleOrderId: item.id),
                   const SizedBox(height: 12),
                   Row(
                     children: [

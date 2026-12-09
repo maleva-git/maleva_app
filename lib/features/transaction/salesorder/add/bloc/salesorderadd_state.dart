@@ -3,6 +3,7 @@ import '../../../../../core/models/model.dart';
 import 'package:maleva/core/models/shared/sale_edit_detail_model.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/save_date_checks.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/vessel_pick.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/tr_quote_fill.dart';
 
 const Object _sentinel = Object();
 
@@ -55,6 +56,8 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
   /// The order as Java read it (empty for a new one): the save starts from it, so fields this
   /// form does not show are sent back unchanged.
   final Map<String, dynamic> loadedMaster;
+  /// `seaFreight` of the edit answer (the sea freight card reads it once).
+  final Map<String, dynamic> loadedSeaFreight;
   /// The invoice that bills this job (Java `/invoice-link`); empty when not invoiced.
   final String invoiceNo;
   final int enquiryId;
@@ -144,6 +147,26 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
   final String txtCustomer;
   /// The customer's own customer (Daikin on a CIVA job): id 0 and '' for none.
   final int endCustomerId;
+
+  /// Berth or Boat per side ('BERTH', 'BOAT' or ''), and whose boat ('MALEVA', 'AGENT') while it is BOAT.
+  /// Java fields `loadBy`, `boatName`, `offLoadBy`, `offBoatName` (change sale-order-web-parity).
+  final String loadBy;
+  final String boatName;
+  final String offLoadBy;
+  final String offBoatName;
+
+  /// Vessel Status per side ('PUMPING', 'ON ARRIVAL', 'BOAT SUPPLY' or ''). Java fields `loadVesselStatus`,
+  /// `offVesselStatus` (change sale-order-vessel-status).
+  final String loadVesselStatus;
+  final String offVesselStatus;
+
+  /// Clearance Date: the day the customer asks the clearance for, 'yyyy-MM-dd' or '' (Java `clearanceDate`,
+  /// change sale-order-clearance-date). Shown for the job types that tick CLEARANCE DATE.
+  final String clearanceDate;
+  final bool visibleClearanceDate;
+
+  /// A one-line note for the user after a boat pick ("Added: BOARDING CHARGES…"); '' when there is none.
+  final String boatNotice;
   final String txtEndCustomer;
   final String txtJobType;
   final String txtJobStatus;
@@ -241,6 +264,10 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
   /// ptpTimeKey as loaded or last answered: nothing is asked while it holds.
   final String? ptpSettledKey;
 
+  /// TR fill from the quotation (change qp1-tr-fill): the note under the items; null when there is none.
+  /// Not part of the save body.
+  final TrQuoteNote? trQuote;
+
   SalesOrderAddLoaded({
     this.progress = false, this.showSearch = false,
     this.poPendingRemarks = const [], this.productViewList = const [], this.productIds = const [],
@@ -249,7 +276,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
     this.custId = 0, this.statusId = 0, this.jobTypeId = 0, this.lAgentCompanyId = 0, this.lAgentId = 0, this.oAgentCompanyId = 0,
     this.oAgentId = 0, this.sealEmpId1 = 0, this.sealEmpId2 = 0, this.sealEmpId3 = 0, this.breakEmpId1 = 0, this.breakEmpId2 = 0,
     this.breakEmpId3 = 0, this.boardOfficerId1 = 0, this.boardOfficerId2 = 0, this.originId = 0, this.destinationId = 0,
-    this.editId = 0, this.loadedMaster = const {}, this.invoiceNo = '', this.enquiryId = 0, required this.dtpSaleOrderdate, required this.dtpOETAdate, required this.dtpOETBdate,
+    this.editId = 0, this.loadedMaster = const {}, this.loadedSeaFreight = const {}, this.invoiceNo = '', this.enquiryId = 0, required this.dtpSaleOrderdate, required this.dtpOETAdate, required this.dtpOETBdate,
     required this.dtpOETDdate, required this.dtpLETAdate, required this.dtpLETBdate, required this.dtpLETDdate, required this.dtpFlightTimedate,
     required this.dtpPickUpdate, required this.dtpDeliverydate, required this.dtpWHEntrydate, required this.dtpWHExitdate,
     required this.dtpFW1date, required this.dtpFW2date, required this.dtpFW3date, this.checkBoxValueOETA = false, this.checkBoxValueOETB = false,
@@ -266,7 +293,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
     this.dropdownValue = 'MY', this.dropdownValueTruckSize, this.dropdownValueFW1, this.dropdownValueFW2, this.dropdownValueFW3,
     this.dropdownValueZB1, this.dropdownValueZB2, this.pickUpAddressList = const [], this.pickUpQuantityList = const [],
     this.pickUpWeightList = const [], this.deliveryAddressList = const [], this.deliveryQuantityList = const [],
-    this.deliveryWeightList = const [], this.txtJobNo = '', this.txtCustomer = '', this.endCustomerId = 0, this.txtEndCustomer = '', this.txtJobType = '',
+    this.deliveryWeightList = const [], this.txtJobNo = '', this.txtCustomer = '', this.endCustomerId = 0, this.txtEndCustomer = '', this.loadBy = '', this.boatName = '', this.offLoadBy = '', this.offBoatName = '', this.loadVesselStatus = '', this.offVesselStatus = '', this.clearanceDate = '', this.visibleClearanceDate = false, this.boatNotice = '', this.txtJobType = '',
     this.txtJobStatus = '', this.txtRemarks = '', this.txtDoDescription = '', this.txtWeight = '', this.txtQuantity = '', this.txtTruckSize = '',
     this.txtAWBNo = '', this.txtBLCopy = '', this.txtPTWNo = '', this.txtCommodityType = '', this.txtCargo = '', this.txtLAgentCompany = '',
     this.txtLAgentName = '', this.txtLSCN = '', this.txtLoadingVessel = '', this.txtLPort = '', this.txtLVesselType = '', this.txtOAgentCompany = '',
@@ -281,7 +308,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
     this.txtForwarding3S1 = '', this.txtForwarding3S2 = '', this.txtProductCode = '', this.txtProductDescription = '', this.txtProductQty = '',
     this.txtProductSaleRate = '', this.txtProductGst = '', this.txtProductAmount = '', this.fieldPermission = const {}, this.savedMessage, this.isSaved = false,
     this.pickedLoading, this.pickedOff, this.vesselFillQuestion, this.didYouMean, this.keptSpellings = const {},
-    this.saveQuestion, this.savedLegCalls = const {}, this.ptpSettledKey,
+    this.saveQuestion, this.savedLegCalls = const {}, this.ptpSettledKey, this.trQuote,
   });
 
   @override
@@ -294,7 +321,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
     visibleOffVessel, visibleLoadingVessel, visibleGC, visibleFORWARDING, visibleProductview, visibleFW1, visibleFW2, visibleFW3, disabledBillType,
     dropdownValue, dropdownValueTruckSize, dropdownValueFW1, dropdownValueFW2, dropdownValueFW3, dropdownValueZB1, dropdownValueZB2,
     pickUpAddressList.length, pickUpQuantityList.length, pickUpWeightList.length, deliveryAddressList.length, deliveryQuantityList.length, deliveryWeightList.length,
-    txtJobNo, txtCustomer, endCustomerId, txtEndCustomer, txtJobType, txtJobStatus, txtRemarks, txtDoDescription, txtWeight, txtQuantity, txtTruckSize,
+    txtJobNo, txtCustomer, endCustomerId, txtEndCustomer, loadBy, boatName, offLoadBy, offBoatName, loadVesselStatus, offVesselStatus, clearanceDate, visibleClearanceDate, boatNotice, txtJobType, txtJobStatus, txtRemarks, txtDoDescription, txtWeight, txtQuantity, txtTruckSize,
     txtAWBNo, txtBLCopy, txtPTWNo, txtCommodityType, txtCargo, txtLAgentCompany, txtLAgentName, txtLSCN, txtLoadingVessel,
     txtLPort, txtLVesselType, txtOAgentCompany, txtOAgentName, txtOSCN, txtOffVessel, txtOPort, txtOVesselType, txtPickUpAddress,
     txtPickUpQuantity, txtPickUpWeight, txtDeliveryAddress, txtDeliveryQuantity, txtDeliveryWeight, txtWarehouseAddress, txtOrigin, txtDestination, txtSmk1, txtSmk2,
@@ -304,7 +331,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
     txtForwarding3S1, txtForwarding3S2, txtProductCode, txtProductDescription, txtProductQty, txtProductSaleRate, txtProductGst,
     txtProductAmount, fieldPermission, savedMessage, isSaved, pickUpUpdateIndex, deliveryUpdateIndex,
     pickedLoading, pickedOff, vesselFillQuestion, didYouMean, keptSpellings,
-    saveQuestion, savedLegCalls, ptpSettledKey
+    saveQuestion, savedLegCalls, ptpSettledKey, trQuote
   ];
 
   SalesOrderAddLoaded copyWith({
@@ -317,7 +344,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
     double? totalAmount, double? taxAmount, double? currencyValue, double? actualAmount, double? coinage,
     int? custId, int? statusId, int? jobTypeId, int? lAgentCompanyId, int? lAgentId, int? oAgentCompanyId, int? oAgentId,
     int? sealEmpId1, int? sealEmpId2, int? sealEmpId3, int? breakEmpId1, int? breakEmpId2, int? breakEmpId3,
-    int? boardOfficerId1, int? boardOfficerId2, int? originId, int? destinationId, int? editId, Map<String, dynamic>? loadedMaster, String? invoiceNo, int? enquiryId,
+    int? boardOfficerId1, int? boardOfficerId2, int? originId, int? destinationId, int? editId, Map<String, dynamic>? loadedMaster, Map<String, dynamic>? loadedSeaFreight, String? invoiceNo, int? enquiryId,
     String? dtpSaleOrderdate, String? dtpOETAdate, String? dtpOETBdate, String? dtpOETDdate, String? dtpLETAdate,
     String? dtpLETBdate, String? dtpLETDdate, String? dtpFlightTimedate, String? dtpPickUpdate, String? dtpDeliverydate,
     String? dtpWHEntrydate, String? dtpWHExitdate, String? dtpFW1date, String? dtpFW2date, String? dtpFW3date,
@@ -334,7 +361,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
     String? dropdownValue, Object? dropdownValueTruckSize = _sentinel, Object? dropdownValueFW1 = _sentinel,
     Object? dropdownValueFW2 = _sentinel, Object? dropdownValueFW3 = _sentinel, Object? dropdownValueZB1 = _sentinel,
     Object? dropdownValueZB2 = _sentinel, List<dynamic>? pickUpAddressList, List<dynamic>? pickUpQuantityList, List<dynamic>? pickUpWeightList,
-    List<dynamic>? deliveryAddressList, List<dynamic>? deliveryQuantityList, List<dynamic>? deliveryWeightList, String? txtJobNo, String? txtCustomer, int? endCustomerId, String? txtEndCustomer,
+    List<dynamic>? deliveryAddressList, List<dynamic>? deliveryQuantityList, List<dynamic>? deliveryWeightList, String? txtJobNo, String? txtCustomer, int? endCustomerId, String? txtEndCustomer, String? loadBy, String? boatName, String? offLoadBy, String? offBoatName, String? loadVesselStatus, String? offVesselStatus, String? clearanceDate, bool? visibleClearanceDate, String? boatNotice,
     String? txtJobType, String? txtJobStatus, String? txtRemarks, String? txtDoDescription, String? txtWeight,
     String? txtQuantity, String? txtTruckSize, String? txtAWBNo, String? txtBLCopy, String? txtPTWNo,
     String? txtCommodityType, String? txtCargo, String? txtLAgentCompany, String? txtLAgentName, String? txtLSCN,
@@ -352,7 +379,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
     Object? pickedLoading = _sentinel, Object? pickedOff = _sentinel, Object? vesselFillQuestion = _sentinel,
     Object? didYouMean = _sentinel, Set<String>? keptSpellings,
     Object? saveQuestion = _sentinel, Map<String, LegCall>? savedLegCalls,
-    Object? ptpSettledKey = _sentinel,
+    Object? ptpSettledKey = _sentinel, Object? trQuote = _sentinel,
   }) {
     return SalesOrderAddLoaded(
       progress: progress ?? this.progress, showSearch: showSearch ?? this.showSearch,
@@ -369,7 +396,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
       sealEmpId3: sealEmpId3 ?? this.sealEmpId3, breakEmpId1: breakEmpId1 ?? this.breakEmpId1, breakEmpId2: breakEmpId2 ?? this.breakEmpId2,
       breakEmpId3: breakEmpId3 ?? this.breakEmpId3, boardOfficerId1: boardOfficerId1 ?? this.boardOfficerId1,
       boardOfficerId2: boardOfficerId2 ?? this.boardOfficerId2, originId: originId ?? this.originId, destinationId: destinationId ?? this.destinationId,
-      editId: editId ?? this.editId, loadedMaster: loadedMaster ?? this.loadedMaster, invoiceNo: invoiceNo ?? this.invoiceNo, enquiryId: enquiryId ?? this.enquiryId, dtpSaleOrderdate: dtpSaleOrderdate ?? this.dtpSaleOrderdate,
+      editId: editId ?? this.editId, loadedMaster: loadedMaster ?? this.loadedMaster, loadedSeaFreight: loadedSeaFreight ?? this.loadedSeaFreight, invoiceNo: invoiceNo ?? this.invoiceNo, enquiryId: enquiryId ?? this.enquiryId, dtpSaleOrderdate: dtpSaleOrderdate ?? this.dtpSaleOrderdate,
       dtpOETAdate: dtpOETAdate ?? this.dtpOETAdate, dtpOETBdate: dtpOETBdate ?? this.dtpOETBdate, dtpOETDdate: dtpOETDdate ?? this.dtpOETDdate,
       dtpLETAdate: dtpLETAdate ?? this.dtpLETAdate, dtpLETBdate: dtpLETBdate ?? this.dtpLETBdate, dtpLETDdate: dtpLETDdate ?? this.dtpLETDdate,
       dtpFlightTimedate: dtpFlightTimedate ?? this.dtpFlightTimedate, dtpPickUpdate: dtpPickUpdate ?? this.dtpPickUpdate,
@@ -409,6 +436,9 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
       deliveryQuantityList: deliveryQuantityList ?? this.deliveryQuantityList, deliveryWeightList: deliveryWeightList ?? this.deliveryWeightList,
       txtJobNo: txtJobNo ?? this.txtJobNo, txtCustomer: txtCustomer ?? this.txtCustomer,
       endCustomerId: endCustomerId ?? this.endCustomerId, txtEndCustomer: txtEndCustomer ?? this.txtEndCustomer,
+      loadBy: loadBy ?? this.loadBy, boatName: boatName ?? this.boatName, offLoadBy: offLoadBy ?? this.offLoadBy, offBoatName: offBoatName ?? this.offBoatName, loadVesselStatus: loadVesselStatus ?? this.loadVesselStatus, offVesselStatus: offVesselStatus ?? this.offVesselStatus, clearanceDate: clearanceDate ?? this.clearanceDate, visibleClearanceDate: visibleClearanceDate ?? this.visibleClearanceDate,
+      // a notice is shown once: every later state drops it unless it sets a new one
+      boatNotice: boatNotice ?? '',
       txtJobType: txtJobType ?? this.txtJobType, txtJobStatus: txtJobStatus ?? this.txtJobStatus, txtRemarks: txtRemarks ?? this.txtRemarks, txtDoDescription: txtDoDescription ?? this.txtDoDescription,
       txtWeight: txtWeight ?? this.txtWeight, txtQuantity: txtQuantity ?? this.txtQuantity, txtTruckSize: txtTruckSize ?? this.txtTruckSize,
       txtAWBNo: txtAWBNo ?? this.txtAWBNo, txtBLCopy: txtBLCopy ?? this.txtBLCopy, txtPTWNo: txtPTWNo ?? this.txtPTWNo,
@@ -433,6 +463,7 @@ class SalesOrderAddLoaded extends SalesOrderAddState {
       saveQuestion: identical(saveQuestion, _sentinel) ? this.saveQuestion : saveQuestion as PtpTimeQuestion?,
       savedLegCalls: savedLegCalls ?? this.savedLegCalls,
       ptpSettledKey: identical(ptpSettledKey, _sentinel) ? this.ptpSettledKey : ptpSettledKey as String?,
+      trQuote: identical(trQuote, _sentinel) ? this.trQuote : trQuote as TrQuoteNote?,
     );
   }
 }

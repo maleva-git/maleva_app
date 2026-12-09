@@ -142,7 +142,7 @@ class _TransportSalesTabView extends StatelessWidget {
                       childAspectRatio: 1.45,
                       children: [
                         // this month's sale order numbers: the CEO's only (change ceo-only-sale-order-numbers)
-                        if (signedInIsCeo())
+                        if (signedInSeesSaleOrderNumbers())
                         _StatCard(
                           label: 'Total Count',
                           value: state.totalCount.toString(),
@@ -159,7 +159,7 @@ class _TransportSalesTabView extends StatelessWidget {
                           badgeColor: const Color(0xFFFAECE7),
                           badgeTextColor: const Color(0xFF993C1D),
                         ),
-                        if (signedInIsCeo())
+                        if (signedInSeesSaleOrderNumbers())
                         _StatCard(
                           label: 'Billed',
                           value: state.totalBilledCount.toString(),
@@ -168,7 +168,7 @@ class _TransportSalesTabView extends StatelessWidget {
                           badgeColor: const Color(0xFFE1F5EE),
                           badgeTextColor: const Color(0xFF0F6E56),
                         ),
-                        if (signedInIsCeo())
+                        if (signedInSeesSaleOrderNumbers())
                         _StatCard(
                           label: 'Unbilled',
                           value: state.totalUnBilledCount.toString(),

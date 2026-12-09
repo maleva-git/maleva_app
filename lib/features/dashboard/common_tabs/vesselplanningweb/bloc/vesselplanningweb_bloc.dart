@@ -62,7 +62,7 @@ class VesselPlanningWebBloc extends Bloc<VesselPlanningWebEvent, VesselPlanningW
           employeeId: event.employeeId,
         );
         final savedNo = '${saved['name'] ?? ''}';
-        emit(VesselPlanningWebActionSuccess('Vessel planning $savedNo saved'.replaceAll('  ', ' '),
+        emit(VesselPlanningWebActionSuccess('Cargo clearance $savedNo saved'.replaceAll('  ', ' '),
             savedId: (saved['id'] as num?)?.toInt() ?? event.id, savedNo: savedNo));
         if (currentState is VesselPlanningWebLoaded) {
           emit(VesselPlanningWebLoaded(dataList: currentState.dataList, planningNo: currentState.planningNo));

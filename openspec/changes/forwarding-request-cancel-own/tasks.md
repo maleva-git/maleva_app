@@ -1,0 +1,4 @@
+- [x] 1. Rule + cubit cancel
+- [x] 2. Button and confirm on the sheet
+- [x] 3. Unit tests; analyze clean
+- [ ] 4. Device test by the owner

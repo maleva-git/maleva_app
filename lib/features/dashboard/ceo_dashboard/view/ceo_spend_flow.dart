@@ -11,6 +11,7 @@ import '../data/ceo_analytics_models.dart';
 import 'ceo_details_sheet.dart';
 import 'ceo_tab_kit.dart';
 import 'ceo_widgets.dart';
+import 'ceo_look.dart';
 
 /// The screen a paid line was entered on, in the users' words (web `model/spendGroups.ts`).
 enum CeoPaidScreen {
@@ -399,7 +400,7 @@ class _PaidByScreen extends StatelessWidget {
     final totals = ceoPaidByScreen(f.paidParts);
     final top = f.paidParts.fold<double>(0, (a, p) => p.amount > a ? p.amount : a);
     const accent = PanelAccent.emerald;
-    return AccentPanel(
+    return CeoPanel(
       title: 'Where the paid money went',
       subtitle: '${Fmt.rm(f.paid.amount)} · by the screen it was entered on',
       icon: Icons.account_tree_rounded,
@@ -453,7 +454,7 @@ class _Checks extends StatelessWidget {
   Widget build(BuildContext context) {
     final checks = flow.checks;
     const accent = PanelAccent.rose;
-    return AccentPanel(
+    return CeoPanel(
       title: 'Check these',
       subtitle: checks.isEmpty ? 'No double entries found' : 'Possible duplicates · counted once in Paid out',
       icon: checks.isEmpty ? Icons.verified_rounded : Icons.warning_amber_rounded,

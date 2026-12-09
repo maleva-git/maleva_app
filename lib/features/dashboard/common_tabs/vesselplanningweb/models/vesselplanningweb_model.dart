@@ -62,6 +62,15 @@ class VesselPlanningWebModel {
   List<String> offOfficerNames;
   String customerName;
   String employeeName;
+
+  /// The job's person in charge (Java `PICName`, `SaleOrderMaster.EmployeeRefId`). [employeeName] is the last
+  /// editor, not the person in charge.
+  String picName;
+
+  /// The job's Vessel Status per vessel (Java `LVesselStatus`, `OVesselStatus`): PUMPING, ON ARRIVAL, BOAT SUPPLY
+  /// or empty.
+  String lVesselStatus;
+  String oVesselStatus;
   String remarks;
   bool isChecked;
   int sortBy;
@@ -129,6 +138,9 @@ class VesselPlanningWebModel {
     this.offOfficerNames = const ['', '', ''],
     required this.customerName,
     required this.employeeName,
+    this.picName = '',
+    this.lVesselStatus = '',
+    this.oVesselStatus = '',
     required this.remarks,
     this.isChecked = false,
     required this.sortBy,
@@ -213,6 +225,9 @@ class VesselPlanningWebModel {
       offOfficerNames: [for (final k in _slots) _parseString(json['OBoardingOfficerName$k'])],
       customerName: _parseString(json['CustomerName']),
       employeeName: json['EmployeeName']?.toString() ?? '',
+      picName: json['PICName']?.toString() ?? '',
+      lVesselStatus: _parseString(json['LVesselStatus']).trim(),
+      oVesselStatus: _parseString(json['OVesselStatus']).trim(),
       remarks: json['Remarks']?.toString() ?? '',
       isChecked: false,
       sortBy: json['SortBy'] ?? 0,

@@ -637,20 +637,27 @@ class LetterAvatar extends StatelessWidget {
 
 /// A small calendar block: the day big, the month under it.
 class DateBlock extends StatelessWidget {
-  const DateBlock({super.key, required this.day, required this.month, required this.accent});
+  const DateBlock({super.key, required this.day, required this.month, required this.accent, this.time = ''});
 
   final String day;
   final String month;
   final PanelAccent accent;
 
+  /// `HH:mm` shown under the month (the CEO sale order list: when the job was opened); '' shows none.
+  final String time;
+
   @override
   Widget build(BuildContext context) => Container(
-        width: 38,
+        width: time.isEmpty ? 38 : 46,
         padding: const EdgeInsets.symmetric(vertical: 4),
         decoration: BoxDecoration(color: accent.soft, borderRadius: BorderRadius.circular(10)),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(day, style: AppTypography.bodyMedium(color: accent.strong, fontWeight: FontWeight.w800)),
           Text(month.toUpperCase(), style: AppTypography.badgeText(color: accent.strong, fontWeight: FontWeight.w700)),
+          if (time.isNotEmpty)
+            Text(time,
+                key: const Key('date_block_time'),
+                style: AppTypography.badgeText(color: accent.strong, fontWeight: FontWeight.w600)),
         ]),
       );
 }

@@ -143,10 +143,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the tab bar is the web CEO page: CEO reports, then Forwarding, Performance, Driver Salary', (tester) async {
+  testWidgets('the tab bar: CEO reports, then Forwarding, Performance, Driver Salary, Fuel', (tester) async {
     await pump(tester);
     for (final label in [
       'Sale Orders', 'Invoices', 'Expenses', 'Cash', 'Money Received', 'Forwarding', 'Performance', 'Driver Salary',
+      'Fuel', // the Super Admin's fuel entries list (owner 2026-11-19)
     ]) {
       expect(inTabBar(label), findsOneWidget, reason: label);
     }

@@ -11,6 +11,8 @@ import 'ceo_sections.dart';
 import 'ceo_spend_flow.dart';
 import 'ceo_tab_kit.dart';
 import 'ceo_widgets.dart';
+import 'ceo_charts.dart';
+import 'ceo_look.dart';
 
 enum _ExpenseView {
   flow('Money flow', Icons.account_tree_rounded),
@@ -116,7 +118,7 @@ class _CeoExpensesTabState extends State<CeoExpensesTab> {
     ceoEnsure(context, kind, null, range: range);
     final s = cubit.detailsOf(kind, null, range: range);
     final drill = ceoDrillOf(kind);
-    return AccentPanel(
+    return CeoPanel(
       title: title,
       subtitle: s.data == null
           ? 'Purchase orders'
@@ -156,7 +158,7 @@ class _CeoExpensesTabState extends State<CeoExpensesTab> {
     final range = (today, today);
     ceoEnsure(context, CeoDetailKind.poMonths, null, range: range);
     final s = cubit.detailsOf(CeoDetailKind.poMonths, null, range: range);
-    return AccentPanel(
+    return CeoPanel(
       title: '12 months',
       subtitle: s.data == null ? 'Purchase orders month by month' : '${ceoCount(s.data!.count)} POs · ${Fmt.rm(s.data!.total)}',
       icon: Icons.bar_chart_rounded,
@@ -170,11 +172,13 @@ class _CeoExpensesTabState extends State<CeoExpensesTab> {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 8),
-              child: MonthChart(
+              child: CeoMonthBars(
+                key: const Key('ceo_po_month_bars'),
                 names: [for (final r in oldestFirst) r.title],
                 amounts: [for (final r in oldestFirst) r.amount],
                 counts: [for (final r in oldestFirst) ceoJobsOf(r)],
-                accent: accent,
+                color: accent.end,
+                noun: 'POs',
               ),
             ),
             for (final row in d.rows)
@@ -245,7 +249,7 @@ class _CeoOwedPanelState extends State<CeoOwedPanel> {
         ceoEnsure(context, kind, null, range: range);
         final s = cubit.detailsOf(kind, null, range: range);
         final drill = ceoDrillOf(kind);
-        return AccentPanel(
+        return CeoPanel(
           key: const Key('ceo_owed_panel'),
           title: _receivable ? 'Who owes us' : 'Whom we owe',
           subtitle: s.data == null
@@ -367,7 +371,7 @@ class CeoFuelView extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 12),
-          AccentPanel(
+          CeoPanel(
             title: 'By truck',
             subtitle: trucks.data == null
                 ? 'Fuel per truck'

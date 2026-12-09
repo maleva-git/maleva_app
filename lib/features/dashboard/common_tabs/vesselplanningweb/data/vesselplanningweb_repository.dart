@@ -40,7 +40,7 @@ class VesselPlanningWebRepository {
       ];
 
   /// The update window's fields (`saleOrderId`, `ptw`, `cargo`, `eta`..`oetd`, `loadingOfficers`,
-  /// `offOfficers`); answers the server's message.
+  /// `offOfficers`, `loadVesselStatus`, `offVesselStatus`); answers the server's message.
   Future<String> updateSpecificJob(Map<String, dynamic> u) async {
     List<int> ids(dynamic l) => [for (final v in (l as List? ?? const [])) JsonRead.integer(v)];
     final saved = await _saleOrders.vesselUpdate(
@@ -55,6 +55,8 @@ class VesselPlanningWebRepository {
       oetd: u['oetd'] as String?,
       loadingOfficers: ids(u['loadingOfficers']),
       offOfficers: ids(u['offOfficers']),
+      loadVesselStatus: u['loadVesselStatus'] as String?,
+      offVesselStatus: u['offVesselStatus'] as String?,
     );
     return JsonRead.stringOrNull(saved['message']) ?? 'Updated';
   }
@@ -83,7 +85,7 @@ class VesselPlanningWebRepository {
 
   Future<String> deleteVesselPlanning(int id) async {
     await _plans.delete(id);
-    return 'Vessel planning deleted';
+    return 'Cargo clearance deleted';
   }
 
   /// Saved plans in the range (yyyy-MM-dd), each with its job rows under `saledetails`.

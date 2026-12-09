@@ -1,0 +1,15 @@
+- [x] 1. `boarding_rules.dart` with unit tests (adapter, legs, groups, counts, statuses, update body)
+- [x] 2. `boarding_vsl_view.dart` (list, chips, summary, status sheet, Undo, call agent)
+- [x] 3. VSL tab uses it for boarding users only; full update form kept
+- [x] 4. Analyzer clean on the new files; tests pass (42 in the VSL and Cargo Clearance folders). The three old warnings in the VSL bloc and old card were there before
+- [x] 6. Owner 2026-11-19: a failed load says "Could not load your jobs" with Retry (never "no jobs"); a failed refresh keeps the last list with an out-of-date note; a refresh after a status change keeps the list in place (no skeleton, no jump); tests pass (45)
+- [x] 7. Owner 2026-11-19: "Earlier days, not done yet" folded at first, its line shows the vessel and job counts; a tap opens it; a search shows its matches there too; tests pass
+- [x] 8. Owner 2026-11-19: only the day's work; done legs hidden; Photo + Job done buttons; done for every officer; mail after Undo; 'Earlier days' removed; tests pass (52)
+- [x] 9. Owner 2026-11-19: Pre Alert tab = coming vessels (Tomorrow / Next 3 / Next 7 days), PDF chip opens the old form; fixed the unbounded-height error (skeleton and state boxes in SliverFillRemaining, also on Cargo Clearance); tests pass (58 + 22 work-tab / Pre Alert tests)
+- [x] 10. Owner 2026-11-19: port-only rule confirmed (no officer filter exists); fixed OFF rows read as loading jobs and V2V twice (boardingJobs joins a job's rows); tests pass (82 incl. work tabs and Pre Alert)
+- [x] 11. Owner 2026-11-19: empty list says why + 'Your ports' line; port lookup failures surface as errors; tests pass (83)
+- [x] 12. Owner 2026-11-19: officer ports named from /api/port-masters/company/{id} (was company-0 list, so no ports); tests pass
+- [x] 13. Owner 2026-11-19: one button per vessel (tap shows its jobs) on VSL and Pre Alert; date on day chips; Search fixed at the right; tests pass except one line not from this work (see the session note)
+- [x] 14. Owner 2026-11-19: "Jobs already done are not shown here" under an empty list; other vessel in one wording ("Offload from X on date" / "Then onboard X on date"); tests pass
+- [x] 15. Owner 2026-11-19: two steps in order per leg - loading: under progress (7) then delivery done (5); offload: under process (10) then unloading done (28). Steps box on each job (work named, done tick, next filled); one button for the next step; the sheet lists the steps in order and a step there works like the button; names from the company's status list; tests pass (70)
+- [ ] 5. Owner: device test as a boarding officer

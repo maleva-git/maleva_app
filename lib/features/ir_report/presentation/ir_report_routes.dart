@@ -4,6 +4,7 @@ import 'package:maleva/core/di/injection.dart';
 import 'package:maleva/core/session/app_session.dart';
 
 import 'form/bloc/ir_form_bloc.dart';
+import 'ir_view_status.dart';
 import 'ir_permissions.dart';
 import 'list/bloc/ir_list_bloc.dart';
 import 'pages/ir_form_page.dart';
@@ -31,12 +32,13 @@ class IrReportRoutes {
     );
   }
 
-  /// Completes with `true` when the report was saved.
-  static Route<bool> form({int? reportId, bool readOnly = false}) {
-    return MaterialPageRoute<bool>(
+  /// Completes with the message to show when the report was saved; null when it was not.
+  /// [driverId] is the DriverMaster id of a driver login (driver app); 0 in the office app.
+  static Route<IrUiMessage> form({int? reportId, bool readOnly = false, int driverId = 0}) {
+    return MaterialPageRoute<IrUiMessage>(
       builder: (_) => BlocProvider<IrFormBloc>(
-        create: (_) => sl<IrFormBloc>()..add(IrFormStarted(reportId: reportId)),
-        child: IrFormPage(reportId: reportId, readOnly: readOnly),
+        create: (_) => sl<IrFormBloc>()..add(IrFormStarted(reportId: reportId, driverId: driverId)),
+        child: IrFormPage(reportId: reportId, readOnly: readOnly, driverId: driverId),
       ),
     );
   }

@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:maleva/features/daily_report/daily_report_entry.dart';
+import 'package:maleva/features/cs_job_board/cs_board_entry.dart';
 import 'package:maleva/features/notifications/notification_bell.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:maleva/core/utils/app_globals.dart';
-import 'package:maleva/core/colors/colors.dart' as colour;
-import '../../../../core/bluetooth/view/Bluetooth_tab.dart';
 import '../../../../core/colors/colors.dart';
-import '../../../../core/models/model.dart';
 import '../../../../menu/menulist.dart';
 import '../bloc/admin_tab_bloc.dart';
 import '../bloc/admin_tab_state.dart';
+import 'package:maleva/features/warehouse_stock/warehouse_ports_tab.dart';
 import '../../common_tabs/expensereport/view/expensereport_tab.dart';
 import '../../common_tabs/bocheck/view/bocheck_tab.dart';
 import '../../common_tabs/driver/view/driverdetails_tab.dart';
@@ -41,14 +41,15 @@ import 'package:maleva/core/widgets/custom_app_bar.dart';
 import 'package:maleva/features/dashboard/common_tabs/driverleave/view/employee_leave_request_tab.dart';
 import 'package:maleva/features/dashboard/common_tabs/driverleave/view/employee_leave_approval_tab.dart';
 import '../../common_tabs/salary/view/salary_tab.dart';
-import 'package:maleva/core/models/shared/barcode_print_model.dart';
-import 'package:maleva/core/utils/auth_helper.dart';
 import '../../common_tabs/top_customers/view/admin_top_customers_tab.dart';
 import '../../common_tabs/job_orders/view/job_orders_tab.dart';
 import 'package:maleva/features/ir_report/presentation/pages/ir_report_tab.dart';
 import 'package:maleva/features/mail_monitor/view/mail_monitor_tab.dart';
 import 'package:maleva/features/mail_monitor/report/mail_response_tab.dart';
 import '../overview/view/admin_overview_tab.dart';
+import 'package:maleva/features/customer_master/customer_master_tab.dart';
+import 'package:maleva/features/vessel_schedule/vessel_schedule_tab.dart';
+import 'package:maleva/core/widgets/app_bar_more_menu.dart';
 
 typedef AdminTab = ({String label, Widget page});
 
@@ -59,12 +60,18 @@ List<AdminTab> adminTabs(
         {required bool superAdmin, bool ceo = false, required void Function(String label) openTab}) =>
     [
       if (superAdmin) (label: 'Overview', page: AdminOverviewTab(onOpenTab: openTab, salesAllowed: ceo)),
-      // sale order today / month / year numbers: the CEO's only (change ceo-only-sale-order-numbers)
+      // sale order today / month / year numbers: CEO and Super Admin (owner 2026-11-18; `ceo` = may see them)
       if (ceo) (label: 'SO', page: const SalesOrderTab()),
       (label: 'JobOrders', page: const JobOrdersTab()),
       (label: 'Invoice', page: const InvoiceTab()),
       if (superAdmin) (label: 'Mailbox Monitor', page: const MailMonitorTab()),
       if (superAdmin) (label: 'Mail Response', page: const MailResponseTab()),
+      // every customer with status, jobs and still to pay; read only (change admin-customer-tab)
+      (label: 'Customer', page: const CustomerMasterTab()),
+      // every port's warehouse, one port at a time (owner 2026-11-17, like the web Super Admin Warehouse menu)
+      (label: 'Warehouse', page: const WarehousePortsTab()),
+      // the web's Vessel Schedule: vessels by nearest ETA, change a time, jobs to see (change vessel-schedule-tab)
+      (label: 'Vessel Schedule', page: const VesselScheduleTab()),
       (label: 'IR Report', page: const IrReportTab()),
       (label: 'EXP', page: const ExpenseReportPage()),
       (label: 'VSL', page: const VesselReportPage()),
@@ -138,6 +145,8 @@ class MobileDashboard extends StatelessWidget {
       drawer: const Menulist(),
       body: Column(
         children: [
+          // the CS Job Board, plain to see (owner 2026-11-20); the CS roles only
+          CsJobBoardBar(isTablet: isTablet),
           _buildTabBar(isTablet),
           Expanded(child: _buildTabBarView(context)),
         ],
@@ -153,34 +162,18 @@ class MobileDashboard extends StatelessWidget {
       actions: [
         // the bell: unread notices and open vessel alerts (vessel-master-and-ptp-schedule)
         NotificationBellButton(isTablet: isTablet),
+        // CS Daily Report (rp1): My Daily Report, and Team Daily Reports for leaders and Super Admin
+        DailyReportButton(isTablet: isTablet),
+        // CS Job Board (cs-board-v2): the same board as the web, for the CS roles 100, 200, 300
+        CsJobBoardButton(isTablet: isTablet),
         IconButton(
           icon: Icon(Icons.directions_boat_filled,
               size: isTablet ? 28 : 25, ),
           onPressed: () => Navigator.push(context,
               MaterialPageRoute(builder: (_) => const Saleorderview())),
         ),
-        IconButton(
-          icon: Icon(Icons.bluetooth_audio,
-              size: isTablet ? 28 : 25, ),
-          onPressed: () => Navigator.push(context,
-              MaterialPageRoute(builder: (_) => const BluetoothPage())),
-        ),
-        IconButton(
-          icon: Icon(Icons.print,
-              size: isTablet ? 28 : 25, ),
-          onPressed: () async {
-            await printdata([
-              BarcodePrintModel("MALEVA", "SHIPNAME", "SHIPNAME",
-                  "B0005000", "2025-05-04", "WESTPORT", "WESTPORT", "(1/3)")
-            ],
-    );
-  },
-        ),
-        IconButton(
-          icon: Icon(Icons.exit_to_app,
-              size: isTablet ? 32 : 30, color: colour.topAppBarColor),
-          onPressed: () => AuthHelper.logout(context),
-        ),
+        // Bluetooth printer, test print, Logout in a ⋮ menu so the bar fits a phone (owner 2026-12-04)
+        AppBarMoreMenu(isTablet: isTablet),
         if (isTablet) const SizedBox(width: 8),
       ],
     );

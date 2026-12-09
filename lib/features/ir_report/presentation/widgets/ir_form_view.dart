@@ -9,15 +9,20 @@ import '../../domain/entities/ir_lookup.dart';
 import '../form/bloc/ir_form_bloc.dart';
 import 'ir_date_time_field.dart';
 import 'ir_party_field.dart';
+import 'ir_photos_section.dart';
 import 'ir_section_card.dart';
 
 /// The fields of the IR form. Holds nothing itself: every value comes from
 /// [state] and every change goes back to the bloc as an event.
 class IrFormView extends StatelessWidget {
-  const IrFormView({super.key, required this.state, this.readOnly = false});
+  const IrFormView({super.key, required this.state, this.readOnly = false, this.driverMode = false});
 
   final IrFormState state;
   final bool readOnly;
+
+  /// Driver app: the status (always Open) and the driver (themselves) are fixed, and the
+  /// employee and cost fields are left out; the office fills those in later.
+  final bool driverMode;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +60,7 @@ class IrFormView extends StatelessWidget {
                 itemLabel: (status) => status.name,
                 hint: 'Select status',
                 clearable: false,
-                enabled: enabled,
+                enabled: enabled && !driverMode,
                 hasError: hasError(IrField.status),
                 onChanged: (status) => bloc.add(IrFormStatusChanged(status)),
               ),
@@ -112,6 +117,11 @@ class IrFormView extends StatelessWidget {
             ),
           ],
         ),
+        // photos may be added by anyone who opens the report, also when the rest is read-only
+        IrPhotosSection(
+          state: state,
+          enabled: state.submitStatus != IrSubmitStatus.submitting,
+        ),
         IrSectionCard(
           title: 'Involved',
           icon: Icons.groups_outlined,
@@ -147,10 +157,11 @@ class IrFormView extends StatelessWidget {
               listHint: 'Select driver',
               manualHint: 'Type the driver name',
               manualToggleLabel: 'Not our driver?',
-              enabled: enabled,
+              enabled: enabled && !driverMode,
               errorText: state.errorFor(IrField.driver),
               onChanged: (party) => bloc.add(IrFormPartyChanged(IrField.driver, party)),
             ),
+            if (!driverMode)
             IrPartyField(
               label: 'Employee',
               party: draft.employee,
@@ -164,6 +175,7 @@ class IrFormView extends StatelessWidget {
             ),
           ],
         ),
+        if (!driverMode)
         IrSectionCard(
           title: 'Cost',
           icon: Icons.payments_outlined,

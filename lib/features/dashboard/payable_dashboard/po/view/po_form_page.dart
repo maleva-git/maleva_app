@@ -636,6 +636,7 @@ class _PoFormPageState extends State<PoFormPage> {
           subtitle: Text(
               [
                 if (l.remarks.trim().isNotEmpty) l.remarks.trim(),
+                if (l.truck != null) l.truck!.name,
                 '${l.qty % 1 == 0 ? l.qty.toStringAsFixed(0) : l.qty} × ${Fmt.rm(l.rate)}${l.taxPercent > 0 ? ' + ${l.taxPercent}% tax' : ''}',
               ].join(' · '),
               style: AppTypography.bodySmall(color: AppTokens.textMuted)),
@@ -661,7 +662,7 @@ class _PoFormPageState extends State<PoFormPage> {
       useSafeArea: true,
       backgroundColor: AppTokens.surfaceCard,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
-      builder: (_) => LineSheet(line: line, accounts: _accounts),
+      builder: (_) => LineSheet(line: line, accounts: _accounts, trucks: _trucks, topTruck: _d.truck),
     );
     if (result == null) return;
     setState(() {

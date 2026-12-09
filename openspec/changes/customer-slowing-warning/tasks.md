@@ -1,0 +1,5 @@
+- [x] 1. `CustomerApi.slowing()` + `SlowingPage` / `SlowingCustomer` models (Java fields)
+- [x] 2. `CustomerSlowingPage` + route `/customers/slowing`
+- [x] 3. CEO Quick Access "Booking Less"; notice + push open the screen
+- [x] 4. Tests (`customer_slowing_test.dart`, CEO Quick Access tests updated); `flutter analyze` clean on the changed files; full `flutter test` passes
+- [ ] 5. Owner: deploy the backend first; device test on the CEO account (Quick Access → Booking Less; tap the Monday notice)

@@ -88,7 +88,9 @@ class BillDraft {
     }
     if (accountLines.isEmpty) p.add('Add at least one item');
     if (accountLines.any((l) => l.qty <= 0)) p.add('Every item needs a quantity above 0');
-    if (accountLines.any((l) => l.rate < 0 || l.taxPercent < 0)) p.add('Amounts cannot be below zero');
+    // A rate may be minus (a discount line); the bill total may not.
+    if (accountLines.any((l) => l.taxPercent < 0)) p.add('Tax % cannot be below zero');
+    if ((total * 100).round() < 0) p.add('The total cannot be below 0 - the discount is more than the items');
     if (isNew && invoiceUsed) p.add('Invoice number ${invoiceNo.trim()} already exists');
     if (!isNew && paid > 0 && total < paid) {
       p.add('The total ${Fmt.rm(total)} is below what is already paid (${Fmt.rm(paid)})');
@@ -150,6 +152,8 @@ class BillDraft {
             'currencyValue': cv,
             'actualAmount': _r2(l.rate * cv),
             'actualAmount1': _r2(l.rate / cv1),
+            // null = the bill's truck; the server fills it in (change po-bill-line-truck)
+            'truckRefid': l.truck?.id,
           },
       ],
     };
@@ -164,7 +168,9 @@ class BillDraft {
     return Option(id, name.isEmpty ? '#$id' : name);
   }
 
-  static List<PoLine> _lines(List<Map<String, dynamic>> rows, {required bool keepIds}) => [
+  static List<PoLine> _lines(List<Map<String, dynamic>> rows,
+          {required bool keepIds, Option? top, List<Option> trucks = const []}) =>
+      [
         for (final l in rows)
           PoLine(
             id: keepIds ? JsonRead.integer(JsonRead.field(l, 'id')) : 0,
@@ -177,6 +183,7 @@ class BillDraft {
             qty: pickNumber(l, const ['itemQty']),
             rate: pickNumber(l, const ['salesRate', 'saleRate']),
             taxPercent: pickNumber(l, const ['taxPercent']),
+            truck: lineTruck(l, top, trucks),
           ),
       ];
 
@@ -203,7 +210,8 @@ class BillDraft {
       currencyValue: pickNumber(m, const ['currencyValue']),
       currencyValue1: cv1 == 0 ? 1 : cv1,
       poId: JsonRead.intOrNull(JsonRead.field(m, 'billsOrderMasterRefId')),
-      lines: _lines(JsonRead.listOfMaps(JsonRead.field(m, 'billDetails')), keepIds: true),
+      lines: _lines(JsonRead.listOfMaps(JsonRead.field(m, 'billDetails')),
+          keepIds: true, top: _find(m, 'truckRefid', trucks, ''), trucks: trucks),
     );
   }
 
@@ -233,7 +241,8 @@ class BillDraft {
       remarks: pick(po, const ['remarks']),
       poId: JsonRead.integer(JsonRead.field(po, 'id')),
       poNumber: pick(po, const ['cNumberDisplay']),
-      lines: _lines(JsonRead.listOfMaps(JsonRead.field(po, 'billsOrderDetails')), keepIds: false),
+      lines: _lines(JsonRead.listOfMaps(JsonRead.field(po, 'billsOrderDetails')),
+          keepIds: false, top: _find(po, 'truckRefid', trucks, ''), trucks: trucks),
     );
   }
 }

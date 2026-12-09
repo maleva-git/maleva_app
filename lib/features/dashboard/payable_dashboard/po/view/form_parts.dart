@@ -168,10 +168,16 @@ class TotalsCard extends StatelessWidget {
 
 /// Add or change one item: account, what it is, qty, rate, tax % → amount.
 class LineSheet extends StatefulWidget {
-  const LineSheet({super.key, required this.line, required this.accounts});
+  const LineSheet({super.key, required this.line, required this.accounts, this.trucks = const [], this.topTruck});
 
   final PoLine line;
   final List<Option> accounts;
+
+  /// The trucks a line can be for (change po-bill-line-truck); empty hides the Truck field.
+  final List<Option> trucks;
+
+  /// The truck at the top of the PO / bill: a line left on "Same as top" is for it.
+  final Option? topTruck;
 
   @override
   State<LineSheet> createState() => _LineSheetState();
@@ -227,6 +233,19 @@ class _LineSheetState extends State<LineSheet> {
               if (a != null) setState(() => l.account = a);
             },
           ),
+          if (widget.trucks.isNotEmpty)
+            PickField(
+              key: const ValueKey('line-truck'),
+              label: 'Truck',
+              value: l.truck?.name ?? (widget.topTruck == null ? 'Same as top' : 'Same as top (${widget.topTruck!.name})'),
+              icon: Icons.local_shipping_outlined,
+              onTap: () async {
+                final t = await pickOption(context,
+                    title: 'Truck for this item', options: widget.trucks, selected: l.truck, allowClear: true);
+                if (t == null) return;
+                setState(() => l.truck = t == noneOption || t.id == widget.topTruck?.id ? null : t);
+              },
+            ),
           TextField(
               key: const ValueKey('line-remarks'),
               controller: _remarks,
@@ -247,7 +266,8 @@ class _LineSheetState extends State<LineSheet> {
                 child: TextField(
                     key: const ValueKey('line-rate'),
                     controller: _rate,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    // signed: a minus rate is a discount line.
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                     decoration: _dec('Rate (RM)'),
                     onChanged: (_) => setState(() {}))),
             const SizedBox(width: 8),

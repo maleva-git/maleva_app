@@ -2,6 +2,7 @@ import '../entities/ir_draft.dart';
 import '../entities/ir_filter.dart';
 import '../entities/ir_list_result.dart';
 import '../entities/ir_lookup.dart';
+import '../entities/ir_photo.dart';
 import '../entities/ir_report.dart';
 
 /// Everything the IR screens need from the backend. Blocs depend on this
@@ -24,5 +25,12 @@ abstract interface class IrRepository {
   Future<List<IrStatus>> statuses();
 
   /// Statuses, departments, trucks, drivers and employees for the form.
-  Future<IrLookups> lookups();
+  /// [includeEmployees] false for a driver login: the employee list is office-only.
+  Future<IrLookups> lookups({bool includeEmployees = true});
+
+  /// The photos of a saved report.
+  Future<List<IrPhoto>> photos(int reportId);
+
+  /// Adds photos (phone file paths) to a saved report; answers all its photos afterwards.
+  Future<List<IrPhoto>> addPhotos(int reportId, List<String> filePaths);
 }

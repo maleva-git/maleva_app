@@ -225,8 +225,8 @@ class _SalesReportView extends StatelessWidget {
                             valueColor: Palette.redDanger,
                           ),
                           // this month's sale order numbers: the CEO's only (change ceo-only-sale-order-numbers)
-                          if (signedInIsCeo()) const SizedBox(width: 10),
-                          if (signedInIsCeo())
+                          if (signedInSeesSaleOrderNumbers()) const SizedBox(width: 10),
+                          if (signedInSeesSaleOrderNumbers())
                           _StatCard(
                             label: "Total\nCount",
                             value: state.totalCount.toString(),
@@ -237,8 +237,8 @@ class _SalesReportView extends StatelessWidget {
                           ),
                         ],
                       ),
-                      if (signedInIsCeo()) const SizedBox(height: 10),
-                      if (signedInIsCeo())
+                      if (signedInSeesSaleOrderNumbers()) const SizedBox(height: 10),
+                      if (signedInSeesSaleOrderNumbers())
                       Row(
                         children: [
                           _StatCard(

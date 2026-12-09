@@ -265,6 +265,14 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('open-records')));
       expect(opened, [PayableTab.records]);
+
+      // Pending Payments: same name as the web payable dashboard, opens the pending payments tab
+      final pending = find.byKey(const ValueKey('open-payments'));
+      expect(find.descendant(of: pending, matching: find.text('Pending Payments')), findsOneWidget);
+      await tester.ensureVisible(pending);
+      await tester.tap(pending);
+      expect(opened, [PayableTab.records, PayableTab.payments]);
+      expect(PayableTab.payments.index, lessThan(PayableTab.completed.index));
     });
 
     testWidgets('expense failing: only Spent shows Retry', (tester) async {

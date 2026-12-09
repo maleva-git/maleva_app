@@ -82,6 +82,17 @@ void main() {
       expect(d.problems(usedInvoiceNos: {'INV-7'}), isEmpty);
     });
 
+    test('a minus rate is a discount line; only a minus total is refused', () {
+      final d = PoDraft(supplier: kh, paymentTermId: 3, description: 'REPAIR', invoiceNo: '03702', lines: [
+        PoLine(account: fuelAcc, remarks: 'EXCESS - TOYOTA HILUX', qty: 1, rate: 3280),
+        PoLine(account: fuelAcc, remarks: 'LESS DISCOUNT', qty: 1, rate: -1500),
+      ]);
+      expect(d.total, 1780);
+      expect(d.problems(), isEmpty);
+      d.lines.last.rate = -4000;
+      expect(d.problems(), ['The total cannot be below 0 - the discount is more than the items']);
+    });
+
     test('save body as the web sends it', () {
       final d = PoDraft(
         supplier: kh,
@@ -116,6 +127,24 @@ void main() {
       expect(line['inventoryProductRefId'], isNull);
       expect(line['remarksD'], '2 tyres');
       expect(line['amount'], 600);
+    });
+
+    test('truck per line (CS073189): JTB lines follow the top, the BNU line keeps its own and is sent', () {
+      const jtb = Option(7, 'JTB 1234');
+      const bnu = Option(9, 'BNU 5678');
+      final d = PoDraft.fromEdit({
+        'id': 78,
+        'truckRefid': 7,
+        'billsOrderDetails': [
+          {'id': 1, 'accountMasterRefId': 502, 'itemQty': 1, 'salesRate': 35, 'truckRefid': 7},
+          {'id': 2, 'accountMasterRefId': 502, 'itemQty': 1, 'salesRate': 100, 'truckRefid': 9},
+          {'id': 3, 'accountMasterRefId': 502, 'itemQty': 1, 'salesRate': 55},
+        ],
+      }, trucks: [jtb, bnu]);
+      expect(d.truck, jtb);
+      expect(d.lines.map((l) => l.truck), [null, bnu, null]);
+      expect(d.lines.map((l) => l.toJson()['truckRefid']), [null, 9, null]);
+      expect(d.lines[1].copy().truck, bnu);
     });
 
     test('edit: a saved PO, lines keep their ids; a job-order PO is flagged', () {

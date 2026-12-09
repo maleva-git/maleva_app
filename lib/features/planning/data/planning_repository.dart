@@ -8,6 +8,7 @@ import 'package:maleva/core/planning/planning_api.dart';
 import 'package:maleva/core/sale_order/sale_order_api.dart';
 import 'package:maleva/core/utils/json_read.dart';
 import 'package:maleva/features/planning/data/js_values.dart';
+import 'package:maleva/features/planning/data/planning_board_stops.dart';
 import 'package:maleva/features/planning/data/sale_order_update.dart';
 import 'package:maleva/features/planning/models/fleet_options.dart';
 import 'package:maleva/features/planning/models/plan_header.dart';
@@ -38,6 +39,16 @@ abstract interface class PlanningRepository {
 
   /// The save answer: `{ok, message, name, id}`; a refusal is an [ApiFailure].
   Future<Map<String, dynamic>> save(Map<String, dynamic> request);
+
+  /// Truck Location Board places, sent after the plan itself saved
+  /// (`POST /api/truck-locations/planning-stops`, the web's call). With the saved
+  /// plan's [planningId] the server also clears the places this plan wrote before.
+  Future<BoardStopsResult> saveBoardStops(List<Map<String, dynamic>> stops,
+      {required int planningId});
+
+  /// Where each truck starts a plan from [fromDate]: yesterday's plan DEST, read from the
+  /// Truck Location Board (`GET /api/truck-locations/week`, the web's call). Show only.
+  Future<Map<int, PlanStartPlace>> startPlaces(String fromDate);
   Future<void> delete(int id);
   Future<List<Map<String, dynamic>>> rtiStatus(List<int> saleOrderIds);
   Future<RtiBatchPreview> batchPreview(int planningId, {bool includeExisting = false, List<int> jobIds = const []});
@@ -176,6 +187,45 @@ class JavaPlanningRepository implements PlanningRepository {
     } on ApiFailure catch (e) {
       if (e.message == 'Planning was not saved') throw ApiFailure('Error saving planning', statusCode: e.statusCode);
       rethrow;
+    }
+  }
+
+  @override
+  Future<Map<int, PlanStartPlace>> startPlaces(String fromDate) async {
+    final day = PlanStartPlace.dayBefore(fromDate);
+    if (day == null) return const {};
+    try {
+      final response = await _dio.get<dynamic>('/api/truck-locations/week',
+          queryParameters: {'companyRefId': _companyId(), 'date': day});
+      return PlanStartPlace.fromWeek(
+          JsonRead.map(JavaResponse.data(response.data)), day);
+    } on DioException catch (e) {
+      throw JavaResponse.fromDio(e);
+    }
+  }
+
+  @override
+  Future<BoardStopsResult> saveBoardStops(List<Map<String, dynamic>> stops,
+      {required int planningId}) async {
+    try {
+      final response = await _dio
+          .post<dynamic>('/api/truck-locations/planning-stops', data: {
+        'companyRefId': _companyId(),
+        if (planningId > 0) 'planningId': planningId,
+        'stops': stops
+      });
+      final data = JsonRead.map(JavaResponse.data(response.data));
+      final skipped = data['skippedTruckRefIds'];
+      return BoardStopsResult(
+        cellsWritten: JsonRead.integer(data['cellsWritten']),
+        skippedTruckRefIds: skipped is List
+            ? [for (final id in skipped) JsonRead.integer(id)]
+            : const [],
+        cellsCleared: JsonRead.integer(data['cellsCleared']),
+        handKept: JsonRead.integer(data['handKept']),
+      );
+    } on DioException catch (e) {
+      throw JavaResponse.fromDio(e);
     }
   }
 

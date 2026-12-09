@@ -9,6 +9,7 @@ enum WorkTab {
   inventoryReport,
   empLeave,
   rtiActivities,
+  releaseNos,
   fwRequests,
   sealBreakSeal,
   preAlert,
@@ -23,7 +24,7 @@ enum WorkDashboard { boarding, forwardingAgent }
 /// With no extra jobs the list is exactly the one before this change:
 /// - boarding, role 500: VSL, Salary, EmpLeave, IR Report
 /// - boarding, role 600: VSL, Salary, SpotsSaleOrder, IR Report, InventoryReport, EmpLeave
-/// - forwarding agent: Emp Leave, RTI Activities, IR Report
+/// - forwarding agent: Emp Leave, RTI Activities, Release no (owner 2026-11-02), IR Report
 /// FW Requests is not shown on either dashboard (owner, 2026-10-20: boarding officers
 /// and forwarding agents do not need it; Sales / Air Freight keep their own tab).
 /// with Pre Alert as the second tab, one tap from the first (boarding-pre-alert-tab:
@@ -50,6 +51,7 @@ List<WorkTab> workTabsFor(WorkDashboard dashboard, WorkJobs jobs) {
     // Forwarding work for a boarding person (seal and break seal).
     if (jobs.isForwardingAgent) {
       add(WorkTab.rtiActivities);
+      add(WorkTab.releaseNos);
       add(WorkTab.sealBreakSeal);
     }
     return tabs;
@@ -58,6 +60,7 @@ List<WorkTab> workTabsFor(WorkDashboard dashboard, WorkJobs jobs) {
   add(WorkTab.empLeave);
   add(WorkTab.preAlert);
   add(WorkTab.rtiActivities);
+  add(WorkTab.releaseNos);
   add(WorkTab.irReport);
   // Boarding work for a forwarding agent.
   if (jobs.isBoarding) {
@@ -87,6 +90,8 @@ String workTabLabel(WorkTab tab, WorkDashboard dashboard) {
       return dashboard == WorkDashboard.boarding ? 'EmpLeave' : 'Emp Leave';
     case WorkTab.rtiActivities:
       return 'RTI Activities';
+    case WorkTab.releaseNos:
+      return 'Release no';
     case WorkTab.fwRequests:
       return 'FW Requests';
     case WorkTab.sealBreakSeal:
@@ -95,3 +100,12 @@ String workTabLabel(WorkTab tab, WorkDashboard dashboard) {
       return 'Pre Alert';
   }
 }
+
+/// Main roles whose dashboard already has the RTI Activities tab when the person has the forwarding agent job:
+/// boarding (500, 600) and forwarding agent (1400).
+const _dashboardsWithRtiTab = {500, 600, 1400};
+
+/// Whether the side menu shows "RTI Activities" (owner, 2026-11-02): anyone with the forwarding agent extra job
+/// whose main role opens another dashboard (admin, sales, transport, ...). It opens the same page as the RTI stop
+/// notices; the server still shows only the person's own stops.
+bool rtiActivitiesInMenu(WorkJobs jobs) => jobs.isForwardingAgent && !_dashboardsWithRtiTab.contains(jobs.roleId);

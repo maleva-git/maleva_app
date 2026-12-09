@@ -124,6 +124,16 @@ void main() {
     });
   });
 
+  test('the vessel update sends the Vessel Status only when given; empty clears it', () async {
+    adapter.replies.add((200, jsonEncode({'ok': true, 'message': 'Sale order updated successfully'})));
+
+    await api.vesselUpdate(40, loadVesselStatus: 'PUMPING', offVesselStatus: '', loadingOfficers: const [], offOfficers: const []);
+
+    final body = last().data as Map;
+    expect(body['loadVesselStatus'], 'PUMPING');
+    expect(body['offVesselStatus'], '');
+  });
+
   test('a refused vessel update is the server message', () async {
     adapter.replies.add((200, jsonEncode({'ok': false, 'message': 'Invalid Job Status ID'})));
     expect(() => api.vesselUpdate(40, loadingOfficers: const [], offOfficers: const []),

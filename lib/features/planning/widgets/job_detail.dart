@@ -76,6 +76,8 @@ class JobDetailSections extends StatelessWidget {
         icon: Icons.route_outlined,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('${row.origin}  →  ${row.destination}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          if (state.startPlaceOf(row) case final start?)
+            _Copyable("Truck location (yesterday's plan${start.planNo.isEmpty ? '' : ' ${start.planNo}'})", start.place),
           _Copyable('S.Port / O.Port', '${row.sPort} / ${row.oPort}'),
           _Stops(label: 'Pickup address', joined: row.pickupAddress),
           _Stops(label: 'Delivery address', joined: row.deliveryAddress),

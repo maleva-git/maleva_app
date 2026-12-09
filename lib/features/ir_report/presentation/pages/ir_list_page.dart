@@ -168,9 +168,10 @@ class IrListView extends StatelessWidget {
     final saved = await Navigator.of(context).push(IrReportRoutes.form(
       reportId: report?.id,
       readOnly: report != null && !permissions.canEdit(report),
+      driverId: permissions.driverId,
     ));
-    if (saved != true || !context.mounted) return;
-    showIrMessage(context, IrUiMessage('Incident report saved'));
+    if (saved == null || !context.mounted) return;
+    showIrMessage(context, saved);
     bloc.add(const IrListRefreshed());
   }
 

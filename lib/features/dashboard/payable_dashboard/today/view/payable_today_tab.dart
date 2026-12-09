@@ -611,8 +611,8 @@ class _OpenCard extends StatelessWidget {
   static const _buttons = [
     (PayableTab.reminders, Icons.alarm),
     (PayableTab.spend, Icons.shopping_bag_outlined),
-    (PayableTab.payments, Icons.event_note_outlined),
     (PayableTab.records, Icons.folder_open_outlined),
+    (PayableTab.payments, Icons.hourglass_bottom),
     (PayableTab.completed, Icons.task_alt_outlined),
     (PayableTab.pettyCash, Icons.account_balance_wallet_outlined),
     (PayableTab.expenses, Icons.bar_chart),

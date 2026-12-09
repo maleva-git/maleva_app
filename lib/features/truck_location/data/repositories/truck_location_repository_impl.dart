@@ -17,7 +17,8 @@ class TruckLocationRepositoryImpl implements TruckLocationRepository {
 
   @override
   Future<TruckLocationWeek> week(String date) async {
-    final data = await _remote.week(TruckLocationJson.weekQuery(companyId: _session.companyId, date: date));
+    final data = await _remote.week(
+        TruckLocationJson.weekQuery(companyId: _session.companyId, date: date));
     return TruckLocationJson.week(data);
   }
 
@@ -25,19 +26,20 @@ class TruckLocationRepositoryImpl implements TruckLocationRepository {
   Future<TruckLocationWeek> saveWeek({
     required String weekStart,
     required List<TruckLocationCellChange> cells,
-    required List<TruckLocationDoneTick> doneTicks,
+    required List<TruckLocationDayDoneTick> dayDoneTicks,
   }) async {
     final data = await _remote.saveWeek(TruckLocationJson.saveRequest(
       companyId: _session.companyId,
       weekStart: weekStart,
       cells: cells,
-      doneTicks: doneTicks,
+      dayDoneTicks: dayDoneTicks,
     ));
     return TruckLocationJson.week(data);
   }
 
   @override
   Future<void> saveOrder(List<int> truckRefIds) => _remote.saveOrder(
-        TruckLocationJson.orderRequest(companyId: _session.companyId, truckRefIds: truckRefIds),
+        TruckLocationJson.orderRequest(
+            companyId: _session.companyId, truckRefIds: truckRefIds),
       );
 }

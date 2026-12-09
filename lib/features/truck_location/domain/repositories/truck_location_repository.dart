@@ -6,12 +6,12 @@ abstract interface class TruckLocationRepository {
   /// The week containing [date] (yyyy-MM-dd); the server moves it to Sunday.
   Future<TruckLocationWeek> week(String date);
 
-  /// Save All: only the changed cells and changed Done ticks, never the whole
-  /// grid. Returns the week as it now stands.
+  /// Save All: only the changed cells and changed per-day Done ticks, never
+  /// the whole grid. Returns the week as it now stands.
   Future<TruckLocationWeek> saveWeek({
     required String weekStart,
     required List<TruckLocationCellChange> cells,
-    required List<TruckLocationDoneTick> doneTicks,
+    required List<TruckLocationDayDoneTick> dayDoneTicks,
   });
 
   /// The shared row order: every truck id on the board, top row first,

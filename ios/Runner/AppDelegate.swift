@@ -3,21 +3,27 @@ import Flutter
 import AVFoundation
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var summarySpeech: SummarySpeech?
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-          if #available(iOS 10.0, *) {
-                UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
-              }
-    if let registrar = self.registrar(forPlugin: "MalevaSummarySpeech") {
+    // Set before launch ends, so a tap on a notice that opens the closed app is delivered. The push and
+    // local notification plugins get the calls through this delegate.
+    UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Scene life cycle (required from iOS 27 for apps built with the iOS 27 SDK; Info.plist
+  /// UIApplicationSceneManifest): the Flutter engine is ready only here, not in didFinishLaunching, so
+  /// plugins and our own channel register here (openspec change ios-scene-lifecycle, 2026-11-13).
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MalevaSummarySpeech") {
       summarySpeech = SummarySpeech(messenger: registrar.messenger())
     }
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }
 

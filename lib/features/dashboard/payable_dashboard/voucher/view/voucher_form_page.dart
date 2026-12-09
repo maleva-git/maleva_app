@@ -611,7 +611,8 @@ class _VoucherLineSheetState extends State<_VoucherLineSheet> {
             TextField(
                 key: const ValueKey('pv-line-amount'),
                 controller: _amount,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                // signed: a minus amount is a discount line.
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                 decoration: _dec('Amount (RM)')),
             const SizedBox(height: 12),
             FilledButton(

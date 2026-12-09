@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:maleva/core/di/injection.dart';
 import 'package:maleva/core/fuel/fuel_entry_api.dart';
+import 'package:maleva/core/fuel/fuel_transfer_api.dart';
 import 'package:maleva/core/models/shared/truck_details_model.dart';
 import 'package:maleva/core/rti/rti_api.dart';
 import 'package:maleva/core/ui/premium.dart';
@@ -96,6 +97,23 @@ class _Fuel extends FuelEntryApi {
 
   @override
   Future<List<String>> cards() async => const ['PETRA', 'WEF'];
+}
+
+class _Transfer extends FuelTransferApi {
+  _Transfer() : super(Dio());
+
+  @override
+  Future<FuelTransferLookups> lookups() async => FuelTransferLookups.fromJava({
+        'ready': true, 'ports': ['WESTPORT'], 'myTruckId': 3, 'me': 'D7',
+        'vehicles': [{'id': 3, 'name': 'JWS 7151', 'kind': 'OWN_TRUCK'}, {'id': 9, 'name': 'FL 02', 'kind': 'FORKLIFT', 'homePort': 'WESTPORT'}],
+        'people': [{'key': 'D7', 'driverId': 7, 'name': 'RAVI', 'kind': 'DRIVER'}],
+      });
+
+  @override
+  Future<FuelTransferList> list({required DateTime from, required DateTime to}) async => FuelTransferList.fromJava({
+        'ready': true,
+        'rows': [{'id': 1, 'at': '${_d(-1, '-')}T10:30:00', 'port': 'WESTPORT', 'toTruck': 'FL 02', 'toKind': 'FORKLIFT', 'litres': 40, 'doneByName': 'RAVI'}],
+      });
 }
 
 /// Serves the local Inter files as if bundled (google_fonts looks for `Inter-<Weight>.ttf` in the asset manifest);
@@ -195,6 +213,7 @@ void main() {
 
   testWidgets('2 fuel', skip: !hasFonts, (tester) async {
     reg<FuelEntryApi>(_Fuel());
+    reg<FuelTransferApi>(_Transfer());
     await _shot(tester, '2-fuel', const DriverFuelTab(), height: 900);
   });
 

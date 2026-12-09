@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:maleva/core/di/injection.dart';
 import 'package:maleva/core/forwarding_request/forwarding_request_api.dart';
 import 'package:maleva/core/forwarding_request/forwarding_request_models.dart';
+import 'package:maleva/core/utils/app_globals.dart';
+import 'package:maleva/core/utils/app_preferences.dart';
 import 'package:maleva/core/widgets/ui/ui.dart';
 import 'package:maleva/features/forwarding_requests/bloc/request_forwarding_cubit.dart';
 import 'package:maleva/features/forwarding_requests/view/forwarding_request_card.dart';
@@ -54,6 +56,22 @@ class _RequestForwardingForm extends StatefulWidget {
 class _RequestForwardingFormState extends State<_RequestForwardingForm> {
   ForwardingFormEstimates estimates = {};
   final TextEditingController remarks = TextEditingController();
+
+  Future<void> _cancelOwn(BuildContext context, ForwardingRequest r) async {
+    final cubit = context.read<RequestForwardingCubit>();
+    final ok = await showConfirm(context,
+        title: 'Cancel forwarding request',
+        message: 'Cancel this ${r.formType} request? It stays in history as cancelled, and the forwarding team is told.',
+        confirmLabel: 'Cancel request',
+        destructive: true);
+    if (!ok) return;
+    try {
+      await cubit.cancel(r.id);
+      if (context.mounted) showSnack(context, 'Request cancelled');
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', kind: SnackKind.error);
+    }
+  }
 
   @override
   void dispose() {
@@ -154,7 +172,16 @@ class _RequestForwardingFormState extends State<_RequestForwardingForm> {
                       leading: FormTypeBadge(r.formType),
                       title: Text(forwardingWhen(r.estimatedDate)),
                       subtitle: Text(r.requestedBy),
-                      trailing: StatusPill(forwardingStatusLabel(r.status), tone: forwardingTone(r.status)),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        StatusPill(forwardingStatusLabel(r.status), tone: forwardingTone(r.status)),
+                        if (canCancelOwnRequest(r, AppGlobals.EmpRefId, roleId: AppPreferences.getRoleId()))
+                          IconButton(
+                            key: Key('cancel-request-${r.id}'),
+                            tooltip: 'Cancel this request',
+                            icon: Icon(Icons.block, size: 20, color: mc.toneFg(StatusTone.danger)),
+                            onPressed: state.saving ? null : () => _cancelOwn(context, r),
+                          ),
+                      ]),
                     ),
               ]),
             ),

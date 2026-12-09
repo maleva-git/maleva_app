@@ -35,6 +35,14 @@ void main() {
     expect(permissions.canDelete(reportBy(99)), isTrue);
   });
 
+  test('the GM may edit and delete any report, like an admin', () {
+    final permissions = IrPermissions.forSession(const _Session(roleId: 2000, employeeId: 5));
+
+    expect(permissions.canAdd, isTrue);
+    expect(permissions.canEdit(reportBy(99)), isTrue);
+    expect(permissions.canDelete(reportBy(99)), isTrue);
+  });
+
   test('any other role may add, edit only its own reports, and never delete', () {
     final permissions = IrPermissions.forSession(const _Session(roleId: 1000, employeeId: 5));
 

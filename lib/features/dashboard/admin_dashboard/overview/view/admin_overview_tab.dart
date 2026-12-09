@@ -61,7 +61,7 @@ class _AdminOverviewTabState extends State<AdminOverviewTab> with AutomaticKeepA
   @override
   bool get wantKeepAlive => true;
 
-  late final bool _salesAllowed = widget.salesAllowed ?? signedInIsCeo();
+  late final bool _salesAllowed = widget.salesAllowed ?? signedInSeesSaleOrderNumbers();
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +180,7 @@ class _OverviewViewState extends State<_OverviewView> {
           onTap: () => onOpenTab(OverviewTabLinks.irReport)),
       if (vessel != null)
         QuickButton(
-            label: 'Vessel Planning',
+            label: 'Cargo Clearance',
             icon: Icons.directions_boat_rounded,
             color: PanelAccent.indigo.end,
             onTap: () => _openVessel(context, vessel)),

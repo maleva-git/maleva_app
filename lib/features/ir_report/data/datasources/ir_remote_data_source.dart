@@ -1,5 +1,8 @@
 import 'package:maleva/core/fleet/truck_api.dart';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:maleva/core/files/attachments_api.dart';
 import 'package:maleva/core/fleet/driver_api.dart';
 import 'package:maleva/core/network/java_response.dart';
 import 'package:maleva/core/utils/json_read.dart';
@@ -45,6 +48,25 @@ class IrRemoteDataSource {
 
   // the shared Java /api/driver-combo rows ({Id, AccountName})
   Future<List<Map<String, dynamic>>> drivers(int companyId) => DriverApi(_dio, companyId: () => companyId).combo();
+
+  // Photos go through the shared /api/attachments, filed as the web files IR documents:
+  // folder IRReport, record = IR id, and the IRMaster FilePath column kept in step.
+  static const photoFolder = 'IRReport';
+  static const photoTable = 'IRMaster';
+
+  /// The report's files (`fileName`, `path`, ...).
+  Future<List<Map<String, dynamic>>> photos(int reportId, int companyId) =>
+      AttachmentsApi(_dio, companyId: () => companyId).list(folder: photoFolder, recordId: reportId);
+
+  /// Stores the photos (compressed as images) and answers all the report's files.
+  Future<List<Map<String, dynamic>>> addPhotos(int reportId, int companyId, List<String> filePaths) =>
+      AttachmentsApi(_dio, companyId: () => companyId).add(
+        [for (final p in filePaths) File(p)],
+        folder: photoFolder,
+        recordId: reportId,
+        mode: AttachmentMode.imagesOnly,
+        filePathTable: photoTable,
+      );
 
   Future<dynamic> _data(Future<Response<dynamic>> Function() call) async {
     try {

@@ -9,6 +9,7 @@ import 'package:maleva/core/di/injection.dart';
 import 'package:maleva/features/operations/models/job_type_model.dart';
 import 'package:maleva/core/models/shared/customer_model.dart';
 import 'package:maleva/core/lookups/job_type_api.dart';
+import 'package:maleva/core/lookups/product_api.dart';
 import 'package:maleva/core/lookups/customer_api.dart';
 import 'package:maleva/core/models/shared/employee_model.dart';
 import 'package:get_it/get_it.dart';
@@ -36,6 +37,9 @@ class SalesOrderAddRepository {
 
   /// The job type's steps and status order (shared Java select-all-data).
   Future<JobSteps> selectAllJobStatus(int jobId) => sl<JobStatusApi>().steps(jobId);
+
+  /// The company's active products (shared Java product list): `id`, `productCode`, `productName`, `saleRate`.
+  Future<List<Map<String, dynamic>>> selectProducts() => sl<ProductApi>().products();
 
   /// Customer options (shared Java /api/customers/options).
   Future<List<CustomerModel>> selectCustomer() async =>

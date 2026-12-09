@@ -13,6 +13,10 @@ class IrFormState extends Equatable {
     this.submitStatus = IrSubmitStatus.idle,
     this.saved,
     this.message,
+    this.photos = const [],
+    this.pendingPhotos = const [],
+    this.photoBusy = false,
+    this.photoWarning,
   });
 
   final IrViewStatus loadStatus;
@@ -30,6 +34,18 @@ class IrFormState extends Equatable {
   final IrReport? saved;
   final IrUiMessage? message;
 
+  /// Photos already stored on the report.
+  final List<IrPhoto> photos;
+
+  /// Phone file paths picked for a new report, sent right after the report is saved.
+  final List<String> pendingPhotos;
+
+  /// A photo upload is running.
+  final bool photoBusy;
+
+  /// Set after a save whose report was stored but whose photos were not.
+  final String? photoWarning;
+
   bool get isNew => draft.isNew;
 
   String? errorFor(IrField field) => showErrors ? errors[field] : null;
@@ -44,6 +60,10 @@ class IrFormState extends Equatable {
     IrSubmitStatus? submitStatus,
     IrReport? Function()? saved,
     IrUiMessage? Function()? message,
+    List<IrPhoto>? photos,
+    List<String>? pendingPhotos,
+    bool? photoBusy,
+    String? Function()? photoWarning,
   }) {
     return IrFormState(
       loadStatus: loadStatus ?? this.loadStatus,
@@ -55,6 +75,10 @@ class IrFormState extends Equatable {
       submitStatus: submitStatus ?? this.submitStatus,
       saved: saved != null ? saved() : this.saved,
       message: message != null ? message() : this.message,
+      photos: photos ?? this.photos,
+      pendingPhotos: pendingPhotos ?? this.pendingPhotos,
+      photoBusy: photoBusy ?? this.photoBusy,
+      photoWarning: photoWarning != null ? photoWarning() : this.photoWarning,
     );
   }
 
@@ -69,5 +93,9 @@ class IrFormState extends Equatable {
         submitStatus,
         saved,
         message,
+        photos,
+        pendingPhotos,
+        photoBusy,
+        photoWarning,
       ];
 }

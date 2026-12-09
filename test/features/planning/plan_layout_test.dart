@@ -53,10 +53,12 @@ void main() {
     return cubit;
   }
 
-  testWidgets('phone: tiles, find bar, cards; a long press starts multi-select', (tester) async {
+  testWidgets('phone: day bar, filter chips, cards; a long press starts multi-select', (tester) async {
     final cubit = await pump(tester, const Size(390, 844));
-    expect(find.text('Total'), findsOneWidget);
-    expect(find.text('Unassigned'), findsWidgets);
+    expect(find.text('Mon 5 Oct'), findsOneWidget);
+    expect(find.text('All 8'), findsOneWidget);
+    expect(find.textContaining('To assign'), findsOneWidget);
+    expect(find.text('Pick truck'), findsWidgets);
     expect(find.text('TR0026-041'), findsOneWidget);
     expect(find.text('New plan'), findsOneWidget);
     await tester.longPress(find.text('TR0026-041'));
@@ -64,6 +66,28 @@ void main() {
     expect(find.text('1 selected'), findsOneWidget);
     expect(find.text('Create RTI'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await cubit.close();
+  });
+
+  testWidgets('phone: By truck shows the jobs with no truck first, then each truck', (tester) async {
+    final cubit = await pump(tester, const Size(390, 844));
+    await tester.tap(find.text('By truck'));
+    await tester.pumpAndSettle();
+    expect(find.text('No truck yet · 4 jobs'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('WA 1234'), 300,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+    expect(find.text('WA 1234'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await cubit.close();
+  });
+
+  testWidgets('phone: the day bar moves a new plan to the next day and searches again', (tester) async {
+    final cubit = await pump(tester, const Size(390, 844));
+    await tester.tap(find.byTooltip('Next day'));
+    await tester.pumpAndSettle();
+    expect(cubit.state.header.pickupFromDate, '2026-10-06');
+    expect(cubit.state.header.pickupToDate, '2026-10-06');
+    expect(find.text('Tue 6 Oct'), findsOneWidget);
     await cubit.close();
   });
 

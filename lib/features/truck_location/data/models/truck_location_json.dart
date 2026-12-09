@@ -16,8 +16,37 @@ class TruckLocationJson {
       weekStart: _dateOnly(data['weekStart']),
       days: days,
       rows: JsonRead.listOfMaps(data['rows']).map(_row).toList(),
+      dayPlaces:
+          JsonRead.listOfMaps(data['dayPlaces']).map(_dayPlaces).toList(),
     );
   }
+
+  static TruckDayCell _cell(Map<String, dynamic> data) {
+    final kind = JsonRead.string(data['kind']);
+    return TruckDayCell(
+      kind: kind.isEmpty ? TruckDayCell.none : kind,
+      place: JsonRead.string(data['place']),
+      planNo: JsonRead.string(data['planNo']),
+      route: JsonRead.string(data['route']),
+    );
+  }
+
+  static int _count(dynamic list) => list is List ? list.length : 0;
+
+  static TruckDayPlaces _dayPlaces(Map<String, dynamic> data) => TruckDayPlaces(
+        date: _dateOnly(data['date']),
+        places: [
+          for (final place in JsonRead.listOfMaps(data['places']))
+            TruckPlaceCount(
+              place: JsonRead.string(place['place']),
+              count: JsonRead.integer(place['count']),
+              notSure: JsonRead.integer(place['notSure']),
+            ),
+        ],
+        working: _count(data['working']),
+        workshop: _count(data['workshop']),
+        unknown: _count(data['unknown']),
+      );
 
   static TruckLocationRow _row(Map<String, dynamic> data) {
     final locations = (data['locations'] is List)
@@ -26,6 +55,7 @@ class TruckLocationJson {
     while (locations.length < 7) {
       locations.add('');
     }
+    final cells = JsonRead.listOfMaps(data['cells']);
     return TruckLocationRow(
       truckRefId: JsonRead.integer(data['truckRefId']),
       truckName: JsonRead.string(data['truckName']),
@@ -34,8 +64,22 @@ class TruckLocationJson {
       truckStatus: JsonRead.string(data['truckStatus']),
       locations: locations,
       lastKnownLocation: JsonRead.string(data['lastKnownLocation']),
-      done: JsonRead.boolean(data['done']),
+      doneDays: _sevenFlags(data['doneDays']),
+      plannedDays: _sevenFlags(data['plannedDays']),
+      cells: [
+        for (var index = 0; index < 7; index++)
+          index < cells.length ? _cell(cells[index]) : const TruckDayCell(),
+      ],
     );
+  }
+
+  /// Seven booleans, Sunday first; missing entries are false.
+  static List<bool> _sevenFlags(dynamic value) {
+    final list = value is List ? value : const [];
+    return [
+      for (var index = 0; index < 7; index++)
+        index < list.length && JsonRead.boolean(list[index]),
+    ];
   }
 
   static Map<String, dynamic> weekQuery({
@@ -44,12 +88,13 @@ class TruckLocationJson {
   }) =>
       {'companyRefId': companyId, if (date.isNotEmpty) 'date': date};
 
-  /// The person saving is taken from the session token on the server.
+  /// The person saving is taken from the session token on the server. The
+  /// API's week-level `doneTicks` is not sent: Done is per day, as on the web.
   static Map<String, dynamic> saveRequest({
     required int companyId,
     required String weekStart,
     required List<TruckLocationCellChange> cells,
-    required List<TruckLocationDoneTick> doneTicks,
+    required List<TruckLocationDayDoneTick> dayDoneTicks,
   }) =>
       {
         'companyRefId': companyId,
@@ -62,11 +107,14 @@ class TruckLocationJson {
               'location': cell.location,
             },
         ],
-        'doneTicks': [
-          for (final tick in doneTicks)
-            {'truckRefId': tick.truckRefId, 'done': tick.done},
+        'dayDoneTicks': [
+          for (final tick in dayDoneTicks)
+            {
+              'truckRefId': tick.truckRefId,
+              'planDate': tick.planDate,
+              'done': tick.done,
+            },
         ],
-        'dayDoneTicks': const <Map<String, dynamic>>[],
       };
 
   static Map<String, dynamic> orderRequest({

@@ -36,6 +36,17 @@ class VesselChangesApi {
   Future<PtpReadResult> readPtpNow() async =>
       PtpReadResult.fromJava(JsonRead.map(await _send(() => _dio.post<dynamic>('/api/ptp/vessel-schedules/read'))));
 
+  /// `POST /api/vessel-changes/for-jobs` (the web's Cargo Clearance asks it after a search): for these jobs, each
+  /// leg's ETA / ETD against the port schedule. Read only. No ids, no call.
+  Future<List<EtaCheck>> forJobs(List<int> saleOrderIds) async {
+    final ids = saleOrderIds.where((id) => id > 0).toSet().toList();
+    if (ids.isEmpty) return const [];
+    return JsonRead.listOfMaps(
+            await _send(() => _dio.post<dynamic>('/api/vessel-changes/for-jobs', data: {'saleOrderIds': ids})))
+        .map(EtaCheck.fromJava)
+        .toList();
+  }
+
   /// `POST /api/vessel-changes/dismiss`: the job's leg is no longer listed for this call.
   Future<bool> dismiss({required int saleOrderId, required String leg, required int ptpVesselCallId}) async =>
       JsonRead.boolean(JsonRead.map(await _send(() => _dio.post<dynamic>('/api/vessel-changes/dismiss',

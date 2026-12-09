@@ -94,6 +94,33 @@ void main() {
     });
   });
 
+  group('cancel my own request (owner 2026-12-03)', () {
+    test('only the employee who asked, and not once released or cancelled', () {
+      final mine = ForwardingRequest.fromJava(javaRow(id: 1, more: {'requestedById': 7}));
+      expect(canCancelOwnRequest(mine, 7), isTrue);
+      expect(canCancelOwnRequest(mine, 8), isFalse);
+      expect(canCancelOwnRequest(mine, 0), isFalse);
+      // the forwarding desk cancels a colleague's request; other roles do not
+      for (final role in [100, 1400, 1500, 1700]) {
+        expect(canCancelOwnRequest(mine, 8, roleId: role), isTrue, reason: '$role');
+      }
+      expect(canCancelOwnRequest(mine, 8, roleId: 300), isFalse);
+      expect(canCancelOwnRequest(ForwardingRequest.fromJava(javaRow(id: 2, status: 'CANCELLED', more: {'requestedById': 7})), 7), isFalse);
+      expect(canCancelOwnRequest(ForwardingRequest.fromJava(javaRow(id: 3, status: 'RELEASED', more: {'requestedById': 7, 'released': true})), 7), isFalse);
+    });
+
+    test('the cancelled request stays in the list as cancelled', () async {
+      final api = _Api();
+      when(() => api.forSaleOrder(910)).thenAnswer((_) async => [ForwardingRequest.fromJava(javaRow(id: 1))]);
+      when(() => api.cancel(1)).thenAnswer((_) async => ForwardingRequest.fromJava(javaRow(id: 1, status: 'CANCELLED')));
+      final cubit = RequestForwardingCubit(api, saleOrderId: 910);
+      await cubit.load();
+      await cubit.cancel(1);
+      expect(cubit.state.existing.single.status, 'CANCELLED');
+      expect(cubit.state.saving, isFalse);
+    });
+  });
+
   group('ForwardingRequestEditPage', () {
     testWidgets('shows only Documents, Draft and C Number, and Save passes the hidden values through', (tester) async {
       ForwardingRequestTicks? sent;

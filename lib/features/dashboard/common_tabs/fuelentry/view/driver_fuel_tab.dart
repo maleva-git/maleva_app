@@ -19,6 +19,7 @@ import '../bloc/fuelentry_state.dart';
 import '../data/fuelentry_repository.dart';
 import '../models/fuelentry_model.dart';
 import 'driver_fuel_receipt.dart';
+import 'driver_fuel_transfer.dart';
 
 /// The driver's language choice, kept by the Today tab (today_trips_tab.dart `_malayKey`).
 const _malayKey = 'today_trips_malay_v1';
@@ -79,6 +80,9 @@ class _DriverFuelViewState extends State<_DriverFuelView> {
   static final _iso = DateFormat('yyyy-MM-dd');
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
 
+  /// Bumped on pull-to-refresh so the Fuel transfer part reloads too.
+  int _refreshTick = 0;
+
   @override
   void initState() {
     super.initState();
@@ -128,7 +132,10 @@ class _DriverFuelViewState extends State<_DriverFuelView> {
           final totals = driverFuelTotals(entries);
           final noReceipt = entries.where((e) => e.filePath.trim().isEmpty).length;
           return RefreshIndicator(
-            onRefresh: () async => _load(),
+            onRefresh: () async {
+              setState(() => _refreshTick++);
+              _load();
+            },
             child: ListView(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 100),
               children: [
@@ -229,6 +236,8 @@ class _DriverFuelViewState extends State<_DriverFuelView> {
                       ]),
                     ]),
                   ),
+                // ft1-fuel-transfer: fuel given from the truck to a forklift or another truck at a port
+                DriverFuelTransferSection(month: _month, refreshTick: _refreshTick),
               ],
             ),
           );

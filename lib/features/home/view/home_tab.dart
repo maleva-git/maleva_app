@@ -14,6 +14,7 @@ import '../bloc/home_bloc.dart';
 import '../bloc/home_event.dart';
 import '../bloc/home_state.dart';
 import 'package:maleva/core/utils/auth_helper.dart';
+import 'package:maleva/menu/menu_label.dart';
 
 
 
@@ -417,7 +418,7 @@ class _TabletSideRail extends StatelessWidget {
                   leading: const Icon(Icons.chevron_right,
                       color: Palette.white, size: 18),
                   title: Text(
-                    menu.FormText ?? '',
+                    menuLabel(menu.FormText),
                     style: AppTypography.bodyLarge(color: Palette.white),
                   ),
                   onTap: () {

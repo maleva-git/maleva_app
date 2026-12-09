@@ -1,11 +1,8 @@
+import 'package:maleva/features/truck_driver_details/truck_driver_details_page.dart';
 import 'package:flutter/material.dart';
 import 'package:maleva/features/notifications/notification_bell.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:maleva/core/utils/app_globals.dart';
-import 'package:maleva/core/colors/colors.dart' as colour;
-import '../../../../core/bluetooth/view/Bluetooth_tab.dart';
 import '../../../../core/colors/colors.dart';
-import '../../../../core/models/model.dart';
 import '../../../../menu/menulist.dart';
 import '../../common_tabs/forwardingreport/view/forwardingreport_tab.dart';
 import '../../common_tabs/saleorderview/view/saleorderview_tab.dart';
@@ -15,11 +12,9 @@ import '../../common_tabs/vesselreport/view/vesselreportview_tab.dart';
 import '../bloc/forwarding_bloc.dart';
 import '../bloc/forwarding_state.dart';
 import 'package:maleva/core/widgets/custom_app_bar.dart';
-import 'package:maleva/features/dashboard/common_tabs/driverleave/view/admin_leave_approval_tab.dart';
 import 'package:maleva/features/dashboard/common_tabs/driverleave/view/employee_leave_request_tab.dart';
-import 'package:maleva/core/models/shared/barcode_print_model.dart';
-import 'package:maleva/core/utils/auth_helper.dart';
 import 'package:maleva/features/ir_report/presentation/pages/ir_report_tab.dart';
+import 'package:maleva/core/widgets/app_bar_more_menu.dart';
 
 
 class ForwardingMobileDashboard extends StatelessWidget {
@@ -52,34 +47,20 @@ class ForwardingMobileDashboard extends StatelessWidget {
       actions: [
         // the bell: unread notices and open vessel alerts (vessel-master-and-ptp-schedule)
         NotificationBellButton(isTablet: isTablet),
+        // Truck & Driver Details sheet (owner 2026-12-03: the forwarding team sees it too)
+        IconButton(
+          tooltip: 'Truck & Driver Details',
+          icon: Icon(Icons.badge_outlined, size: isTablet ? 28 : 25),
+          onPressed: () => Navigator.push(context, TruckDriverDetailsPage.route()),
+        ),
         IconButton(
           icon: Icon(Icons.directions_boat_filled,
               size: isTablet ? 28 : 25, ),
           onPressed: () => Navigator.push(context,
               MaterialPageRoute(builder: (_) => const Saleorderview())),
         ),
-        IconButton(
-          icon: Icon(Icons.bluetooth_audio,
-              size: isTablet ? 28 : 25, ),
-          onPressed: () => Navigator.push(context,
-              MaterialPageRoute(builder: (_) => const BluetoothPage())),
-        ),
-        IconButton(
-          icon: Icon(Icons.print,
-              size: isTablet ? 28 : 25, ),
-          onPressed: () async {
-            await printdata([
-              BarcodePrintModel("MALEVA", "SHIPNAME", "SHIPNAME",
-                  "B0005000", "2025-05-04", "WESTPORT", "WESTPORT", "(1/3)")
-            ],
-    );
-  },
-        ),
-        IconButton(
-          icon: Icon(Icons.exit_to_app,
-              size: isTablet ? 32 : 30, color: colour.topAppBarColor),
-          onPressed: () => AuthHelper.logout(context),
-        ),
+        // Bluetooth printer, test print, Logout in a ⋮ menu so the bar fits a phone (owner 2026-12-04)
+        AppBarMoreMenu(isTablet: isTablet),
         if (isTablet) const SizedBox(width: 8),
       ],
     );

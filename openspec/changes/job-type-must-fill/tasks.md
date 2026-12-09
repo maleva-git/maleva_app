@@ -1,0 +1,6 @@
+- [x] 1. Backend: Field.mandatory/canBeMandatory, mustFill on save, tests written (owner runs)
+- [x] 2. Web: Must fill tick on JobType Fields page
+- [x] 3. Web: sale order check follows the ticks; name rules removed; tests
+- [x] 4. App: sale order check follows the ticks; tests
+- [x] 5. SQL job-type-must-fill-01.sql (owner runs, demo then live)
+- [ ] 6. Owner: run SQL, run backend tests, deploy backend -> web -> app, device test

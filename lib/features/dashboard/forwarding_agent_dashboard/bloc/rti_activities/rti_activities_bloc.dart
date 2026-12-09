@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'rti_activities_event.dart';
 import 'rti_activities_state.dart';
 import '../../models/rti_route_activity.dart';
+import '../../models/stop_steps.dart';
 import 'package:get_it/get_it.dart';
 import '../../../../../core/network/api_failure.dart';
 import '../../../../../core/rti/rti_api.dart';
@@ -43,7 +44,7 @@ class RtiActivitiesBloc extends Bloc<RtiActivitiesEvent, RtiActivitiesState> {
     if (state is RtiActivitiesLoaded) {
       final currentState = state as RtiActivitiesLoaded;
       try {
-        await _api.setRouteActivityStatus(event.id, event.newStatus);
+        await _api.setRouteActivityStatus(event.id, event.newStatus, workTime: event.workTime);
 
         // Optimistically update the UI
         final updatedActivities = currentState.activities.map((activity) {
@@ -77,12 +78,14 @@ class RtiActivitiesBloc extends Bloc<RtiActivitiesEvent, RtiActivitiesState> {
           return activity;
         }).toList();
 
-        final statusStr = event.newStatus == 1 ? 'COMPLETED' : 'PENDING';
+        final changed = updatedActivities.where((a) => a.id == event.id);
+        final statusStr = changed.isEmpty ? '${event.newStatus}' : stepLabel(changed.first.activityType, event.newStatus);
         emit(RtiActivitiesActionSuccess("RTI Job Status successfully updated to $statusStr!", updatedActivities));
       } catch (e) {
         // Not saved: keep the list as it was and tell the agent, so they do not think it is done.
         debugPrint('Failed to update status: $e');
-        final wanted = event.newStatus == 1 ? 'COMPLETED' : 'PENDING';
+        final was = currentState.activities.where((a) => a.id == event.id);
+        final wanted = was.isEmpty ? '${event.newStatus}' : stepLabel(was.first.activityType, event.newStatus);
         var reason = e is ApiFailure && e.message.trim().isNotEmpty ? e.message.trim() : 'Something went wrong.';
         if (!RegExp(r'[.!?]$').hasMatch(reason)) reason = '$reason.';
         _failures++;

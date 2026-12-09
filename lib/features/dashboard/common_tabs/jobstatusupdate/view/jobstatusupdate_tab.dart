@@ -1,3 +1,5 @@
+import 'package:maleva/features/job_handling/job_handling_models.dart' show isCancelStatusLabel;
+import 'package:maleva/features/job_handling/job_handling_sheets.dart' show askCancelReasonIfNeeded;
 import 'package:maleva/core/network/legacy_api_repository.dart';
 import 'package:maleva/core/di/injection.dart';
 import 'package:maleva/core/theme/app_typography.dart';
@@ -256,7 +258,11 @@ class _JobStatusUpdateViewState extends State<_JobStatusUpdateView> {
 
     // Reset and reload after successful update
     if (state.action == JobStatusUpdateAction.resetAndReload) {
-      _ok('Updated Successfully').then((_) {
+      final savedId = state.saleOrderId;
+      final cancelled = isCancelStatusLabel(state.statusName);
+      _ok('Updated Successfully').then((_) async {
+        // js2: a job set to a cancelled status with no reason yet is asked why ("Later" skips)
+        if (cancelled && context.mounted) await askCancelReasonIfNeeded(context, saleOrderId: savedId);
         if (!context.mounted) return;
         context
             .read<JobStatusUpdateBloc>()

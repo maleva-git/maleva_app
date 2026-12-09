@@ -286,14 +286,17 @@ class _BoardGridState extends State<BoardGrid> {
         ));
     }
     final v = _text(r, c.key);
+    final text = Text(v,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 14, fontWeight: c.key == 'customer' ? FontWeight.w700 : FontWeight.w500));
+    // ORIGIN: the job's origin, plus a green place where yesterday's plan left the truck.
+    final start = c.key == 'origin' ? s.startPlaceOf(r) : null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => cubit.selectRow(r.uid),
       onLongPress: v.isEmpty ? null : () => PlanFlows.copy(context, v),
-      child: box(Text(v,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 14, fontWeight: c.key == 'customer' ? FontWeight.w700 : FontWeight.w500))),
+      child: box(start == null ? text : Row(children: [Flexible(child: text), StartPlaceChip(start.place)])),
     );
   }
 }

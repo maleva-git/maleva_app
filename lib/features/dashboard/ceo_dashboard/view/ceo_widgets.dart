@@ -7,6 +7,7 @@ import 'package:maleva/core/widgets/ui/formats.dart';
 import 'package:maleva/features/dashboard/admin_dashboard/overview/view/overview_widgets.dart';
 
 import '../data/ceo_analytics_models.dart';
+import 'ceo_look.dart';
 
 /// The CEO dashboard's own small pieces; the panels, tiles and charts come from the Super Admin Overview
 /// (`overview_widgets.dart`) so both dashboards look alike.
@@ -282,48 +283,44 @@ class StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: color.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(14),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+            padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: color.withValues(alpha: 0.18)),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: CeoLook.slate200),
+              boxShadow: [BoxShadow(color: CeoLook.slate900.withValues(alpha: 0.03), blurRadius: 3, offset: const Offset(0, 1))],
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Row(children: [
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(7)),
-                  child: Icon(icon, size: 14, color: color),
-                ),
-                const SizedBox(width: 6),
+                Icon(icon, size: 14, color: color),
+                const SizedBox(width: 5),
                 Expanded(
                   child: Text(label.toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.badgeText(color: color, fontWeight: FontWeight.w800)),
+                      style: AppTypography.badgeText(color: CeoLook.slate500, fontWeight: FontWeight.w900)),
                 ),
-                if (onTap != null) Icon(Icons.chevron_right_rounded, size: 16, color: color),
+                if (onTap != null) const Icon(Icons.chevron_right_rounded, size: 16, color: CeoLook.slate400),
               ]),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(value,
                     maxLines: 1,
-                    style: AppTypography.heading1(color: AppTokens.textPrimary, fontWeight: FontWeight.w800)),
+                    style: AppTypography.heading1(color: CeoLook.slate900, fontWeight: FontWeight.w900)),
               ),
               if (sub != null) ...[
                 const SizedBox(height: 2),
                 Text(sub!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.badgeText(color: AppTokens.textMuted, fontWeight: FontWeight.w600)),
+                    style: AppTypography.badgeText(color: color, fontWeight: FontWeight.w700)),
               ],
             ]),
           ),

@@ -8,9 +8,11 @@ import 'package:maleva/features/dashboard/admin_dashboard/overview/view/overview
 
 import '../bloc/ceo_dashboard_cubit.dart';
 import '../data/ceo_analytics_models.dart';
+import 'ceo_charts.dart';
 import 'ceo_details_sheet.dart';
 import 'ceo_tab_kit.dart';
 import 'ceo_widgets.dart';
+import 'ceo_look.dart';
 
 /// The days the Money Received tab shows.
 enum CeoReceivedPeriod {
@@ -107,6 +109,29 @@ class _CeoReceivedTabState extends State<CeoReceivedTab> {
         ('Change', change == null ? '—' : '${change >= 0 ? '+' : ''}${change.toStringAsFixed(1)}%'),
         ('Same days before', '${Fmt.rm(d.compare.amount)} · ${ceoCount(d.compare.count)}'),
       ],
+      chart: d.days.length < 2
+          ? null
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('DAY BY DAY',
+                  style: AppTypography.badgeText(color: CeoLook.slate400, fontWeight: FontWeight.w900)
+                      .copyWith(letterSpacing: 0.6)),
+              const SizedBox(height: 4),
+              CeoTrendChart(
+                key: const Key('ceo_received_days'),
+                labels: [for (final x in d.days) ceoDayShort(x.date)],
+                amounts: [for (final x in d.days) x.amount],
+                color: _green,
+                height: 100,
+              ),
+              const SizedBox(height: 8),
+              CeoVersusBars(
+                nowLabel: 'These days',
+                now: d.total.amount,
+                beforeLabel: 'Days before',
+                before: d.compare.amount,
+                color: _green,
+              ),
+            ]),
     );
   }
 
@@ -116,7 +141,7 @@ class _CeoReceivedTabState extends State<CeoReceivedTab> {
 
   /// The money per currency, as the receipts and the customer statement show it: RM as it is, a foreign
   /// currency in its own money with its RM value.
-  Widget _currencies(CeoReceived d) => AccentPanel(
+  Widget _currencies(CeoReceived d) => CeoPanel(
         key: const Key('ceo_received_currencies'),
         title: 'By currency',
         subtitle: 'As on the receipts · totals above are in RM',
@@ -160,7 +185,7 @@ class _CeoReceivedTabState extends State<CeoReceivedTab> {
       );
 
   /// How it came in: per Payment By, most first; a tap narrows "Who paid" to it.
-  Widget _methods(CeoReceived d) => AccentPanel(
+  Widget _methods(CeoReceived d) => CeoPanel(
         title: 'How it came in',
         subtitle: 'Payment By · tap to see who paid that way',
         icon: Icons.account_balance_rounded,
@@ -168,6 +193,24 @@ class _CeoReceivedTabState extends State<CeoReceivedTab> {
         child: d.methods.isEmpty
             ? const CeoEmpty(text: 'No money received in these days')
             : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (d.methods.length > 1) ...[
+                  CeoDonut(
+                    key: const Key('ceo_received_donut'),
+                    legend: false,
+                    total: d.total.amount,
+                    centerLabel: 'Received',
+                    slices: [
+                      for (var i = 0; i < d.methods.length; i++)
+                        CeoSlice(
+                          label: d.methods[i].name,
+                          amount: d.methods[i].amount,
+                          color: CeoChartColors.series[i % CeoChartColors.series.length],
+                        ),
+                    ],
+                    onTap: (i) => setState(() => _method = d.methods[i]),
+                  ),
+                  const SizedBox(height: 6),
+                ],
                 for (final m in d.methods)
                   _Selectable(
                     selected: _method?.bankId == m.bankId,
@@ -184,7 +227,10 @@ class _CeoReceivedTabState extends State<CeoReceivedTab> {
                       subtitle: '${ceoCount(m.count)} receipts · ${ceoShare(m.amount, d.total.amount)}',
                       value: Fmt.rm(m.amount),
                       fraction: d.total.amount <= 0 ? 0 : (m.amount / d.total.amount).clamp(0.0, 1.0),
-                      color: _green,
+                      // the method's donut colour
+                      color: d.methods.length > 1
+                          ? CeoChartColors.series[d.methods.indexOf(m) % CeoChartColors.series.length]
+                          : _green,
                       onTap: () => setState(() => _method = _method?.bankId == m.bankId ? null : m),
                     ),
                   ),
@@ -198,7 +244,7 @@ class _CeoReceivedTabState extends State<CeoReceivedTab> {
     ceoEnsure(context, CeoDetailKind.receiptCustomers, key, range: days);
     final s = cubit.detailsOf(CeoDetailKind.receiptCustomers, key, range: days);
     final filters = [if (_method != null) _method!.name];
-    return AccentPanel(
+    return CeoPanel(
       title: 'Who paid',
       subtitle: s.data == null
           ? 'Customers'

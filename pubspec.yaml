@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.20+158
+version: 1.1.27+173
 environment:
   sdk: '>=3.3.0 <4.0.0'
 
@@ -46,8 +46,8 @@ dependencies:
   share_plus: ^13.3.1
   open_file: ^3.3.0
   flutter_local_notifications: ^19.1.0
-  firebase_core: ^3.13.0
-  firebase_messaging: ^15.2.5
+  firebase_core: ^4.15.1
+  firebase_messaging: ^16.7.1
 #  firebase_analytics: ^11.4.5
 #  firebase_crashlytics: ^4.3.5
   rxdart: ^0.28.0
@@ -63,6 +63,8 @@ dependencies:
   go_router: ^17.3.0
   flutter_secure_storage: ^10.3.4
   pdf: ^3.12.0
+  file_selector: ^1.1.0
+  printing: ^5.14.3
 #  file_picker: ^6.1.1
 
 dev_dependencies:
@@ -143,3 +145,8 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
+
+# Local patched copy (iOS scene life cycle); see third_party/flutter_barcode_scanner_plus/MALEVA_PATCH.md
+dependency_overrides:
+  flutter_barcode_scanner_plus:
+    path: third_party/flutter_barcode_scanner_plus

@@ -1,0 +1,5 @@
+- [x] 1. `ask_maleva_api.dart`: streamed request + SSE line parser (AG-UI event types), cancel; JSON fallback after 10 s (built on the shared dio `JavaApiClient` with `ResponseType.stream`, not the `http` package, so token, 401 refresh and base URL are the same as every call)
+- [x] 2. Models: `steps`, `mode` from the Java answer
+- [x] 3. Answer card: live steps, then text + table; Stop; "How I worked it out"; read aloud = answer only
+- [x] 4. Tests: parser (split chunks, error event), fallback; `flutter analyze` zero warnings
+- [ ] 5. Owner: device test (iOS + Android) after the backend is live

@@ -3,17 +3,20 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:maleva/core/widgets/ui/ui.dart';
 import 'package:maleva/features/planning/bloc/plan_cubit.dart';
 import 'package:maleva/features/planning/bloc/plan_state.dart';
+import 'package:maleva/features/planning/data/plan_truck_use.dart';
 import 'package:maleva/features/planning/models/plan_line.dart';
+import 'package:maleva/features/planning/view/phone/phone_by_truck_view.dart';
 import 'package:maleva/features/planning/view/phone/phone_job_page.dart';
 import 'package:maleva/features/planning/widgets/assign_picker.dart';
 import 'package:maleva/features/planning/widgets/filter_form.dart';
 import 'package:maleva/features/planning/widgets/job_card.dart';
 import 'package:maleva/features/planning/widgets/plan_bars.dart';
 import 'package:maleva/features/planning/widgets/plan_flows.dart';
+import 'package:maleva/features/planning/widgets/phone_plan_bars.dart';
 import 'package:maleva/features/planning/widgets/plan_menu.dart';
 
-/// The plan on a phone: summary tiles, find bar, filter chips and job cards; long press or the
-/// select button starts multi-select; changes wait in the sticky Save bar.
+/// The plan on a phone: the plan's day, trucks used, filter chips, find bar and a Jobs / By truck
+/// switch; long press or the select button starts multi-select; changes wait in the sticky Save bar.
 class PhonePlanView extends StatefulWidget {
   const PhonePlanView({super.key});
 
@@ -23,6 +26,9 @@ class PhonePlanView extends StatefulWidget {
 
 class _PhonePlanViewState extends State<PhonePlanView> {
   bool _selecting = false;
+
+  /// Jobs (the cards) or By truck (one card per truck).
+  bool _byTruck = false;
 
   Future<void> _openFilters(BuildContext context) async {
     final cubit = context.read<PlanCubit>();
@@ -152,10 +158,28 @@ class _PhonePlanViewState extends State<PhonePlanView> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 sliver: SliverList.list(children: [
                   if (!canWrite) ...[const AccessBanner(), const SizedBox(height: 10)],
-                  if (filters.isNotEmpty) ...[FilterChipsBar(filters: filters, onClearAll: () => clearFilters(cubit)), const SizedBox(height: 8)],
-                  SummaryTiles(state: s),
+                  PlanDayBar(state: s, onOpenFilters: () => _openFilters(context)),
+                  const SizedBox(height: 12),
+                  TrucksUsedBar(use: PlanTruckUse.of(s.rows, s.trucks)),
                   const SizedBox(height: 10),
-                  const FindBar(),
+                  if (filters.isNotEmpty) ...[FilterChipsBar(filters: filters, onClearAll: () => clearFilters(cubit)), const SizedBox(height: 8)],
+                  PlanFilterChips(state: s),
+                  const SizedBox(height: 8),
+                  const FindBar(hint: 'Find truck, driver, customer, job'),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(
+                      child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('Jobs'), icon: Icon(Icons.view_agenda_outlined)),
+                          ButtonSegment(value: true, label: Text('By truck'), icon: Icon(Icons.local_shipping_outlined)),
+                        ],
+                        selected: {_byTruck},
+                        onSelectionChanged: (v) => setState(() => _byTruck = v.first),
+                      ),
+                    ),
+                  ]),
                   const SizedBox(height: 8),
                   Text('Showing ${visible.length} of ${s.rows.length} jobs${s.tickedCount > 0 ? ' · ${s.tickedCount} selected' : ''}',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.mc.muted)),
@@ -173,6 +197,11 @@ class _PhonePlanViewState extends State<PhonePlanView> {
                     actionLabel: 'Search & filters',
                     onAction: () => _openFilters(context),
                   ),
+                )
+              else if (_byTruck && !selecting)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  sliver: PhoneByTruckSliver(state: s, rows: visible, selecting: selecting, onOpenJob: (r) => _openJob(context, r)),
                 )
               else
                 SliverPadding(

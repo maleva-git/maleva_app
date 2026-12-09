@@ -11,6 +11,7 @@ import 'package:maleva/features/notifications/notification_bell.dart';
 import 'package:maleva/core/bluetooth/view/Bluetooth_tab.dart';
 import 'package:maleva/core/utils/printer_helper.dart';
 import 'package:maleva/core/models/shared/barcode_print_model.dart';
+import 'package:maleva/core/fuel/fuel_entry_api.dart';
 import 'package:maleva/features/dashboard/common_tabs/saleorderview/view/saleorderview_tab.dart';
 import 'package:maleva/menu/menulist.dart';
 
@@ -20,7 +21,9 @@ import 'package:maleva/core/session/app_session.dart';
 import '../data/ceo_analytics_api.dart';
 import '../data/ceo_super_reports_api.dart';
 import 'ceo_doc_tab.dart';
+import 'ceo_fuel_compare_tab.dart';
 import 'ceo_go_to.dart';
+import 'ceo_look.dart';
 import 'ceo_received_tab.dart';
 import 'ceo_report_tabs.dart';
 import 'ceo_super_reports_tabs.dart';
@@ -28,11 +31,12 @@ import 'ceo_sections.dart';
 import 'ceo_widgets.dart';
 
 /// One tab of the CEO screen: CEO reports first, then the Super Admin reports.
-typedef CeoTab = ({String label, IconData? icon, Widget page, bool ceo});
+/// [color] is the active button's colour of a Super Admin tab (web `TAB_THEMES`); CEO tabs use the dark CEO style.
+typedef CeoTab = ({String label, IconData? icon, Widget page, bool ceo, Color? color});
 
 /// The CEO analytics dashboard (`/dashboard/ceo`, role 100 with permission 1; change
 /// `ceo-analytics-dashboard`). Tabs as the web CEO page: Sale Orders, Invoices, Expenses, Cash and Money Received
-/// (the list behind each number on a tap), then the Super Admin reports Forwarding, Performance and Driver Salary,
+/// (the list behind each number on a tap), then the Super Admin reports Forwarding, Performance, Driver Salary and Fuel,
 /// with the side menu. No today pickups or vessel planning (owner 2026-10-19). "All reports" finds any tab by name;
 /// a row of quick access buttons (as the web) opens Truck Planning, Truck Location, Vessel Planning, Incident Report
 /// and Mail Monitor.
@@ -43,6 +47,7 @@ class CeoDashboardPage extends StatefulWidget {
     super.key,
     this.api,
     this.reportsApi,
+    this.fuelApi,
     this.companyId,
     this.clock,
     this.onOpenAdmin,
@@ -52,6 +57,7 @@ class CeoDashboardPage extends StatefulWidget {
   /// For tests; the app takes them from the service locator and the session.
   final CeoAnalyticsApi? api;
   final CeoSuperReportsApi? reportsApi;
+  final FuelEntryApi? fuelApi;
   final int? companyId;
   final DateTime Function()? clock;
 
@@ -79,28 +85,39 @@ class _CeoDashboardPageState extends State<CeoDashboardPage> with SingleTickerPr
   /// The web CEO page's tabs: the CEO reports, then the Super Admin reports it keeps (owner 2026-10-19: no
   /// Overview, no other admin tabs, no today pickups or vessel planning).
   List<CeoTab> _buildTabs() => [
-        (label: 'Sale Orders', icon: Icons.receipt_long_rounded, page: const CeoDocTab(source: CeoDocSource.saleOrders), ceo: true),
-        (label: 'Invoices', icon: Icons.request_quote_rounded, page: const CeoDocTab(source: CeoDocSource.invoices), ceo: true),
-        (label: 'Expenses', icon: Icons.shopping_bag_rounded, page: const CeoExpensesTab(), ceo: true),
-        (label: 'Cash', icon: Icons.account_balance_rounded, page: const CeoCashTab(), ceo: true),
-        (label: 'Money Received', icon: Icons.savings_rounded, page: const CeoReceivedTab(), ceo: true),
+        (label: 'Sale Orders', icon: Icons.receipt_long_rounded, page: const CeoDocTab(source: CeoDocSource.saleOrders), ceo: true, color: null),
+        (label: 'Invoices', icon: Icons.request_quote_rounded, page: const CeoDocTab(source: CeoDocSource.invoices), ceo: true, color: null),
+        (label: 'Expenses', icon: Icons.shopping_bag_rounded, page: const CeoExpensesTab(), ceo: true, color: null),
+        (label: 'Cash', icon: Icons.account_balance_rounded, page: const CeoCashTab(), ceo: true, color: null),
+        (label: 'Money Received', icon: Icons.savings_rounded, page: const CeoReceivedTab(), ceo: true, color: null),
         (
           label: 'Forwarding',
           icon: Icons.assignment_turned_in_rounded,
           page: CeoForwardingTab(api: _reports, companyId: _companyId),
           ceo: false,
+          color: const Color(0xFFD97706), // web amber-600
         ),
         (
           label: 'Performance',
           icon: Icons.leaderboard_rounded,
           page: CeoPerformanceTab(api: _reports, companyId: _companyId),
           ceo: false,
+          color: const Color(0xFF7C3AED), // web violet-600
         ),
         (
           label: 'Driver Salary',
           icon: Icons.badge_rounded,
           page: CeoDriverSalaryTab(api: _reports, companyId: _companyId),
           ceo: false,
+          color: const Color(0xFF4F46E5), // web indigo-600 (the RTI tab's colour)
+        ),
+        // driver app, Petron and GPS side by side per truck (owner 2026-11-19, change ceo-fuel-entry-tab)
+        (
+          label: 'Fuel',
+          icon: Icons.local_gas_station_rounded,
+          page: CeoFuelCompareTab(api: () => widget.fuelApi ?? sl<FuelEntryApi>()),
+          ceo: false,
+          color: const Color(0xFFEA580C), // orange-600
         ),
       ];
 
@@ -122,7 +139,7 @@ class _CeoDashboardPageState extends State<CeoDashboardPage> with SingleTickerPr
     return BlocProvider.value(
       value: _cubit,
       child: Scaffold(
-          backgroundColor: AppTokens.surfacePage,
+          backgroundColor: CeoLook.slate50,
           drawer: widget.showAdminTabs ? const Menulist() : null,
           appBar: CustomGradientAppBar(
             title: 'CEO',
@@ -191,16 +208,18 @@ class _CeoDashboardPageState extends State<CeoDashboardPage> with SingleTickerPr
             buildWhen: (a, b) => a.forbidden != b.forbidden,
             builder: (context, st) => st.forbidden
                 ? CeoOnlyNotice(onOpenAdmin: () => openAdmin(context))
-                : Column(children: [
-                    if (widget.showAdminTabs) const CeoQuickAccess(),
-                    _CeoTabBar(controller: _controller, tabs: _tabs, isTablet: isTablet),
-                    Expanded(
-                      child: TabBarView(
-                        controller: _controller,
-                        children: [for (final t in _tabs) t.page],
+                : CeoPageBackground(
+                    child: Column(children: [
+                      if (widget.showAdminTabs) _CeoCommandBar(isTablet: isTablet),
+                      _CeoTabBar(controller: _controller, tabs: _tabs, isTablet: isTablet),
+                      Expanded(
+                        child: TabBarView(
+                          controller: _controller,
+                          children: [for (final t in _tabs) t.page],
+                        ),
                       ),
-                    ),
-                  ]),
+                    ]),
+                  ),
           ),
         ),
     );
@@ -222,7 +241,36 @@ class _CeoDashboardPageState extends State<CeoDashboardPage> with SingleTickerPr
       );
 }
 
-/// The tab strip: CEO reports, a small divider, then the Super Admin reports.
+/// The web command bar: a white rounded card with "Quick Access" and the quick buttons.
+class _CeoCommandBar extends StatelessWidget {
+  const _CeoCommandBar({required this.isTablet});
+
+  final bool isTablet;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: EdgeInsets.fromLTRB(isTablet ? 16 : 8, 8, isTablet ? 16 : 8, 0),
+        padding: const EdgeInsets.fromLTRB(10, 6, 0, 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: CeoLook.slate200.withValues(alpha: 0.8)),
+          boxShadow: CeoLook.cardShadow,
+        ),
+        child: Row(children: [
+          const Icon(Icons.auto_awesome_rounded, size: 12, color: CeoLook.amber500),
+          const SizedBox(width: 4),
+          Text('QUICK ACCESS',
+              style: AppTypography.badgeText(color: CeoLook.slate400, fontWeight: FontWeight.w900)
+                  .copyWith(fontSize: 9, letterSpacing: 0.8)),
+          const SizedBox(width: 6),
+          const Expanded(child: CeoQuickAccess(padding: EdgeInsets.fromLTRB(0, 4, 10, 2))),
+        ]),
+      );
+}
+
+/// The web report tab buttons: one rounded button per tab; the CEO tabs active in the dark CEO style with an
+/// amber icon and a "CEO" badge, the Super Admin tabs active in their own colour; ‹ › go to the tab before / after.
 class _CeoTabBar extends StatelessWidget {
   const _CeoTabBar({required this.controller, required this.tabs, required this.isTablet});
 
@@ -230,46 +278,115 @@ class _CeoTabBar extends StatelessWidget {
   final List<CeoTab> tabs;
   final bool isTablet;
 
+  void _step(int by) => controller.animateTo((controller.index + by) % tabs.length);
+
   @override
   Widget build(BuildContext context) => Container(
-        margin: EdgeInsets.fromLTRB(isTablet ? 20 : 12, isTablet ? 12 : 10, isTablet ? 20 : 12, 2),
-        padding: EdgeInsets.all(isTablet ? 7 : 5),
+        margin: EdgeInsets.fromLTRB(isTablet ? 16 : 8, 8, isTablet ? 16 : 8, 0),
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
         decoration: BoxDecoration(
-          color: AppTokens.surfaceCard,
-          borderRadius: BorderRadius.circular(isTablet ? 36 : 30),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 10, offset: const Offset(0, 4))],
+          gradient: const LinearGradient(colors: [CeoLook.slate50, Colors.white, CeoLook.slate50]),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: CeoLook.slate200.withValues(alpha: 0.8)),
+          boxShadow: CeoLook.cardShadow,
         ),
-        child: TabBar(
-          key: const Key('ceo_tab_bar'),
-          controller: controller,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          dividerColor: Colors.transparent,
-          indicator: BoxDecoration(
-            gradient: const LinearGradient(colors: [AppTokens.brandGradientStart, AppTokens.brandGradientEnd]),
-            borderRadius: BorderRadius.circular(isTablet ? 28 : 25),
-          ),
-          indicatorSize: TabBarIndicatorSize.tab,
-          labelColor: Colors.white,
-          unselectedLabelColor: const Color(0xFF1A2E5A),
-          labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-          labelStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: isTablet ? 14 : 13),
-          unselectedLabelStyle: TextStyle(fontWeight: FontWeight.w500, fontSize: isTablet ? 14 : 13),
-          tabs: [
-            for (var i = 0; i < tabs.length; i++)
-              Tab(
-                height: isTablet ? 42 : 36,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  // the first Super Admin tab starts the second group
-                  if (!tabs[i].ceo && i > 0 && tabs[i - 1].ceo) ...[
-                    Container(width: 1, height: 18, color: AppTokens.surfaceBorder),
-                    const SizedBox(width: 10),
-                  ],
-                  if (tabs[i].icon != null) ...[Icon(tabs[i].icon, size: 16), const SizedBox(width: 6)],
-                  Text(tabs[i].label),
-                ]),
+        child: Row(children: [
+          Expanded(
+            child: AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) => TabBar(
+                key: const Key('ceo_tab_bar'),
+                controller: controller,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                dividerColor: Colors.transparent,
+                indicator: const BoxDecoration(),
+                overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 3),
+                tabs: [
+                  for (var i = 0; i < tabs.length; i++)
+                    Tab(
+                      height: isTablet ? 38 : 34,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        // the first Super Admin tab starts the second group
+                        if (!tabs[i].ceo && i > 0 && tabs[i - 1].ceo) ...[
+                          Container(width: 1, height: 18, color: CeoLook.slate200),
+                          const SizedBox(width: 6),
+                        ],
+                        _TabButton(tab: tabs[i], active: controller.index == i, isTablet: isTablet),
+                      ]),
+                    ),
+                ],
               ),
-          ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: CeoLook.slate200),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              _Chevron(key: const Key('ceo_tab_prev'), icon: Icons.chevron_left_rounded, tooltip: 'Previous report', onTap: () => _step(-1)),
+              _Chevron(key: const Key('ceo_tab_next'), icon: Icons.chevron_right_rounded, tooltip: 'Next report', onTap: () => _step(1)),
+            ]),
+          ),
+        ]),
+      );
+}
+
+class _TabButton extends StatelessWidget {
+  const _TabButton({required this.tab, required this.active, required this.isTablet});
+
+  final CeoTab tab;
+  final bool active;
+  final bool isTablet;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = tab.color ?? CeoLook.slate900;
+    final iconColor = active ? (tab.ceo ? CeoLook.amber300 : Colors.white) : CeoLook.slate400;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: isTablet ? 6 : 5),
+      decoration: BoxDecoration(
+        color: active ? (tab.ceo ? null : color) : Colors.white,
+        gradient: active && tab.ceo ? CeoLook.ceoTabGradient : null,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: active ? (tab.ceo ? CeoLook.slate800 : color) : CeoLook.slate200.withValues(alpha: 0.8)),
+        boxShadow: active
+            ? [BoxShadow(color: (tab.ceo ? CeoLook.indigo800 : color).withValues(alpha: 0.30), blurRadius: 8, offset: const Offset(0, 3))]
+            : [BoxShadow(color: CeoLook.slate900.withValues(alpha: 0.03), blurRadius: 2, offset: const Offset(0, 1))],
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (tab.icon != null) ...[Icon(tab.icon, size: 13, color: iconColor), const SizedBox(width: 5)],
+        Text(tab.label,
+            style: TextStyle(
+              fontSize: isTablet ? 13 : 12,
+              fontWeight: FontWeight.w700,
+              color: active ? Colors.white : CeoLook.slate600,
+            )),
+        if (tab.ceo) ...[const SizedBox(width: 5), CeoBadge(active: active)],
+      ]),
+    );
+  }
+}
+
+class _Chevron extends StatelessWidget {
+  const _Chevron({super.key, required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: onTap,
+          child: Padding(padding: const EdgeInsets.all(5), child: Icon(icon, size: 18, color: CeoLook.slate500)),
         ),
       );
 }

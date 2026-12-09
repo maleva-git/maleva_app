@@ -1,0 +1,5 @@
+- [x] 1. State (`clearanceDate`, `visibleClearanceDate`), event `ClearanceDateSelected`, bloc (handler, load, job-type rule)
+- [x] 2. Save body sends `clearanceDate`
+- [x] 3. Form: date row above AWB NO
+- [x] 4. Tests: save body; `flutter analyze`
+- [ ] 5. Owner: device test - pick, save, reopen, clear

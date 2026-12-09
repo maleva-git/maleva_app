@@ -1,3 +1,4 @@
+import 'package:maleva/features/berth_alarm/push_route.dart';
 import 'package:maleva/features/auth/presentation/push_mode_gate.dart';
 import 'package:maleva/features/mail_monitor/mine/my_unread_mail_cubit.dart';
 import 'package:maleva/features/mail_monitor/mine/push_route.dart';
@@ -214,6 +215,8 @@ class _MyHomePageState extends State<MyHomePage> {
       // iOS already shows it (setForegroundNotificationPresentationOptions in main); a local copy
       // would show it twice. Android shows nothing on its own while the app is open.
       if (!Platform.isIOS) LocalNotificationService.display(message);
+      // the vessel berth alarm (vessel-berth-alarm): while the app is open its ring screen opens at once
+      openPushRoute(berthAlarmRouteForPush(message.data));
     });
 
     ///When the app is in background but opened and user taps

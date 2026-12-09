@@ -1,7 +1,10 @@
 import 'package:maleva/core/router/app_router.dart';
+import 'package:maleva/features/berth_alarm/push_route.dart';
+import 'package:maleva/features/customer_master/slowing/slowing_route.dart';
 import 'package:maleva/features/dashboard/payable_dashboard/reminders/reminder_route.dart';
 import 'package:maleva/features/dashboard/forwarding_agent_dashboard/push_route.dart';
 import 'package:maleva/features/forwarding_requests/push_route.dart';
+import 'package:maleva/features/purchase_requests/push_route.dart';
 import 'package:maleva/features/vessel_changes/push_route.dart';
 
 /// Where a tapped push notification opens: the unread-mail notice (backend
@@ -15,9 +18,12 @@ const String mailUnreadPushType = 'MAIL_UNREAD';
 String? routeForPush(Map<String, dynamic>? data) {
   if (data == null) return null;
   if (data['type']?.toString() == mailUnreadPushType) return myUnreadMailPath;
-  return payableReminderRoute(data['type']?.toString(), data['link']?.toString()) ??
+  return berthAlarmRouteForPush(data) ??
+      payableReminderRoute(data['type']?.toString(), data['link']?.toString()) ??
+      customerSlowingRoute(data['type']?.toString()) ??
       vesselChangesRouteForPush(data) ??
       forwardingRouteForPush(data) ??
+      purchaseRequestRouteForType(data['type']?.toString()) ??
       rtiActivitiesRouteForType(data['type']?.toString());
 }
 
@@ -25,9 +31,12 @@ String? routeForPush(Map<String, dynamic>? data) {
 String? routeForPayload(String? payload) =>
     payload == mailUnreadPushType
         ? myUnreadMailPath
-        : payableReminderRoute(payload, null) ??
+        : berthAlarmRouteForPayload(payload) ??
+            payableReminderRoute(payload, null) ??
+            customerSlowingRoute(payload) ??
             vesselChangesRouteForType(payload) ??
             forwardingRouteForType(payload) ??
+            purchaseRequestRouteForType(payload) ??
             rtiActivitiesRouteForType(payload);
 
 /// A route from a notice that opened the app; opened once the person reaches a dashboard (after sign-in).

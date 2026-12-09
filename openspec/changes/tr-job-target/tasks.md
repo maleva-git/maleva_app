@@ -1,0 +1,6 @@
+- [x] 1. `TrJobTargetApi` (registered) + `TrSummary` / `TrDay` / `TrPeriod` / `TrWeek` / `TrJob` models (Java fields)
+- [x] 2. `TrJobTargetPage`: week bar, cards, last weeks, day rows, jobs of a day
+- [x] 3. CEO Quick Access "TR Job Target"
+- [x] 3b. Transport dashboard last tab "TR Target"
+- [x] 4. Tests (`tr_job_target_test.dart`, CEO Quick Access test updated); `flutter analyze` on the changed files
+- [ ] 5. Owner: deploy the backend first; device test on the CEO account (Quick Access → TR Job Target)

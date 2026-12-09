@@ -15,7 +15,14 @@ import 'package:maleva/core/utils/json_read.dart';
 import 'package:maleva/core/vessel_master/vessel_master_api.dart';
 import 'package:maleva/core/vessel_master/vessel_master_models.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/save_date_checks.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/vessel_time_must.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/past_dates.dart';
+import 'package:maleva/core/charges_check/charges_hint_api.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/vessel_pick.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/boat_or_berth.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/tr_quote_fill.dart';
+import 'package:maleva/core/quoted_prices/quoted_prices_api.dart';
+import 'dart:async';
 
 class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
   final BuildContext context;
@@ -25,6 +32,27 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
 
   /// Read on first use, so the form opens even where the vessel API is not registered.
   VesselMasterApi get _vesselMasters => _vesselMastersGiven ?? sl<VesselMasterApi>();
+
+  // TR fill from the quotation (change qp1-tr-fill).
+  final QuotedPricesApi? _quotedPricesGiven;
+  QuotedPricesApi? get _quotedPrices =>
+      _quotedPricesGiven ?? (sl.isRegistered<QuotedPricesApi>() ? sl<QuotedPricesApi>() : null);
+  /// How long after the last change the quotation is asked (the web waits 700 ms too).
+  final Duration trQuoteDelay;
+  StreamSubscription<SalesOrderAddState>? _trWatch;
+
+  /// Today's time for the past-date block (tests pass a fixed one).
+  final DateTime Function() _clock;
+
+  // The rate log (the web's step 1, owner 2026-11-23): the customer's rates shown on the item card and the chip
+  // tapped, per charge, sent after a successful save.
+  final ChargesHintApi? _chargesGiven;
+  ChargesHintApi? get _charges => _chargesGiven ?? (sl.isRegistered<ChargesHintApi>() ? sl<ChargesHintApi>() : null);
+  final Map<int, RateLogItem> _rateLog = {};
+  String _trKey = '';
+  int _trAsked = 0;
+  /// The rate this screen filled last: a later truck or route change may replace it, CS's own rate never.
+  TrApplied? _trLast;
 
   static const List<String> _billType = ['MY', 'TR'];
 
@@ -37,10 +65,24 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
   static List<String> get truckSizeList => _truckSizeList;
   static List<String> get zbNo => _zbNo;
 
-  SalesOrderAddBloc(this.context, this._repository, {SaleOrderApi? saleOrders, VesselMasterApi? vesselMasters})
-      : _saleOrders = saleOrders ?? sl<SaleOrderApi>(),
+  SalesOrderAddBloc(this.context, this._repository,
+      {SaleOrderApi? saleOrders, VesselMasterApi? vesselMasters, QuotedPricesApi? quotedPrices,
+      this.trQuoteDelay = const Duration(milliseconds: 700), DateTime Function()? clock, ChargesHintApi? charges})
+      : _clock = clock ?? DateTime.now,
+        _chargesGiven = charges,
+        _saleOrders = saleOrders ?? sl<SaleOrderApi>(),
         _vesselMastersGiven = vesselMasters,
+        _quotedPricesGiven = quotedPrices,
         super(SalesOrderAddInitial()) {
+
+    // the TR job on the screen changed (customer, route, quantity, truck size, weight, bill type): ask again
+    _trWatch = stream.listen((s) {
+      if (s is! SalesOrderAddLoaded) return;
+      final key = _trRequest(s)?.key ?? '';
+      if (key == _trKey) return;
+      _trKey = key;
+      add(TrQuoteAsk());
+    });
 
     on<StartupSalesOrderAdd>((event, emit) async {
       emit(SalesOrderAddLoading());
@@ -66,6 +108,7 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
             savedLegCalls: await _savedLegCalls(base.editId),
             // the order as loaded counts as answered: an unrelated edit asks nothing
             ptpSettledKey: ptpTimeKey(base),
+            loadedSeaFreight: order.seaFreight,
           );
         } else if (event.enquiry != null) {
           base = await _loadMasterData(base, EnquiryApi.asSaleOrder(event.enquiry!), isEnquiry: true);
@@ -131,9 +174,165 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
       final jobData = await _repository.selectAllJobStatus(event.id);
       AppGlobals.JobAllStatusList = jobData.statuses;
       AppGlobals.JobTypeDetailsList = jobData.details;
-      emit(_applyVisibility(s.copyWith(txtJobType: event.name, jobTypeId: event.id)));
+      // another job type has its own status list: the old job type's status does not stay (as on the web)
+      final changed = event.id != s.jobTypeId;
+      emit(_applyVisibility(changed
+          ? s.copyWith(txtJobType: event.name, jobTypeId: event.id, txtJobStatus: '', statusId: 0)
+          : s.copyWith(txtJobType: event.name, jobTypeId: event.id)));
     });
 
+    // Berth or Boat (change sale-order-web-parity). A side that is not by boat has no boat name; on the
+    // loading side the boarding charge Maleva's boat added goes with the boat. Picking BOAT adds no line.
+    on<BerthOrBoatSelected>((event, emit) {
+      if (state is! SalesOrderAddLoaded) return;
+      final s = state as SalesOrderAddLoaded;
+      final byBoat = event.value == kBoat;
+      if (event.off) {
+        emit(s.copyWith(offLoadBy: event.value, offBoatName: byBoat ? s.offBoatName : ''));
+        return;
+      }
+      if (byBoat) {
+        emit(s.copyWith(loadBy: event.value));
+        return;
+      }
+      final lines = withoutProductCode(s.productViewList, s.productIds, kBoardingChargeCode);
+      emit(_recalculate(s.copyWith(loadBy: event.value, boatName: '', productViewList: lines.lines, productIds: lines.productIds)));
+    });
+
+    // Clearance Date: the day the customer asks the clearance for (change sale-order-clearance-date).
+    on<ClearanceDateSelected>((event, emit) {
+      if (state is! SalesOrderAddLoaded) return;
+      emit((state as SalesOrderAddLoaded).copyWith(clearanceDate: event.value));
+    });
+
+    // Vessel Status per side: a note only, nothing else changes with it (change sale-order-vessel-status).
+    on<VesselStatusSelected>((event, emit) {
+      if (state is! SalesOrderAddLoaded) return;
+      final s = state as SalesOrderAddLoaded;
+      emit(event.off ? s.copyWith(offVesselStatus: event.value) : s.copyWith(loadVesselStatus: event.value));
+    });
+
+    // Whose boat. Loading side only: Maleva's own boat adds the BOARDING CHARGES line at 54 (legacy
+    // FillItemsCode('BOARD', 0, 54)), as its own line; any other choice takes that one line out again.
+    on<BoatNameSelected>((event, emit) async {
+      if (state is! SalesOrderAddLoaded) return;
+      final s = state as SalesOrderAddLoaded;
+      if (event.off) {
+        emit(s.copyWith(offBoatName: event.value));
+        return;
+      }
+      if (event.value != kBoatMaleva) {
+        final lines = withoutProductCode(s.productViewList, s.productIds, kBoardingChargeCode);
+        emit(_recalculate(s.copyWith(boatName: event.value, productViewList: lines.lines, productIds: lines.productIds)));
+        return;
+      }
+      emit(s.copyWith(boatName: event.value));
+      List<Map<String, dynamic>> products;
+      try {
+        products = await _repository.selectProducts();
+      } catch (_) {
+        products = const [];
+      }
+      if (state is! SalesOrderAddLoaded) return;
+      final now = state as SalesOrderAddLoaded;
+      // the user may have changed the boat again while the product list was loading
+      if (now.boatName != kBoatMaleva || now.loadBy != kBoat) return;
+      final lines = withProductByCode(now.productViewList, now.productIds, products, kBoardingChargeCode,
+          rate: kBoardingChargeRate, currencyValue: now.currencyValue);
+      if (lines.added.isEmpty) {
+        if (lines.notInProductList) emit(now.copyWith(boatNotice: 'Product BOARD was not found in the product list, so the boarding charge was not added.'));
+        return;
+      }
+      // the notice is set last: every copyWith drops it (it is shown once), and _recalculate copies the state
+      emit(_recalculate(now.copyWith(productViewList: lines.lines, productIds: lines.productIds))
+          .copyWith(boatNotice: 'Added: ${lines.added} at 54. Type the quantity.'));
+    });
+
+
+    // ── TR fill from the quotation (change qp1-tr-fill; the web's useTrQuoteFill). Nothing here blocks the
+    // form: a failed or switched-off answer shows no note.
+    on<TrQuoteAsk>((event, emit) async {
+      final asked = ++_trAsked;
+      if (state is! SalesOrderAddLoaded) return;
+      final request = _trRequest(state as SalesOrderAddLoaded);
+      if (request == null) {
+        if ((state as SalesOrderAddLoaded).trQuote != null) emit((state as SalesOrderAddLoaded).copyWith(trQuote: null));
+        return;
+      }
+      final api = _quotedPrices;
+      if (api == null) return;
+      if (trQuoteDelay > Duration.zero) await Future<void>.delayed(trQuoteDelay);
+      if (asked != _trAsked) return;
+      TrFillResult result;
+      try {
+        result = await api.trFill(request);
+      } catch (e, st) {
+        AppLogger.instance.logError(e, st, 'Sale order TR fill');
+        return;
+      }
+      // the job changed again while the answer was on its way: that later ask decides
+      if (asked != _trAsked || state is! SalesOrderAddLoaded) return;
+      final now = state as SalesOrderAddLoaded;
+      if (_trRequest(now)?.key != request.key) return;
+      if (!result.enabled) {
+        if (now.trQuote != null) emit(now.copyWith(trQuote: null));
+        return;
+      }
+      // a new job fills by itself; a saved job only offers Use
+      TrFilled? filled;
+      if (result.fill != null && now.editId == 0) {
+        final products = await _trProducts();
+        if (asked != _trAsked || state is! SalesOrderAddLoaded) return;
+        final s = state as SalesOrderAddLoaded;
+        filled = applyTrFill(s.productViewList, s.productIds, result.fill!,
+            force: false, last: _trLast, products: products, currencyValue: s.currencyValue);
+        if (filled.applied != null) _trLast = filled.applied;
+      }
+      final s = state as SalesOrderAddLoaded;
+      final lines = filled?.applied != null ? filled! : TrFilled(s.productViewList, s.productIds, null);
+      final note = noteAfter(request.key, result, lines.applied, s.trQuote, lines.lines, lines.productIds);
+      final next = s.copyWith(productViewList: lines.lines, productIds: lines.productIds, trQuote: note);
+      emit(lines.applied != null ? _recalculate(next) : next);
+    });
+
+    on<TrQuoteUndo>((event, emit) {
+      if (state is! SalesOrderAddLoaded) return;
+      final s = state as SalesOrderAddLoaded;
+      final a = s.trQuote?.applied;
+      if (a == null) return;
+      final lines = undoTrFill(s.productViewList, s.productIds, a);
+      _trLast = null;
+      emit(_recalculate(s.copyWith(productViewList: lines.lines, productIds: lines.productIds,
+          trQuote: s.trQuote!.copyWith(clearApplied: true, undone: true, stale: false))));
+    });
+
+    on<TrQuoteUse>((event, emit) async {
+      if (state is! SalesOrderAddLoaded) return;
+      final quoted = (state as SalesOrderAddLoaded).trQuote?.fill;
+      if (quoted == null) return;
+      final fill = event.rate != null && event.rate! > 0 ? quoted.withRate(event.rate!) : quoted;
+      final products = await _trProducts();
+      if (state is! SalesOrderAddLoaded) return;
+      final s = state as SalesOrderAddLoaded;
+      final done = applyTrFill(s.productViewList, s.productIds, fill,
+          force: true, last: _trLast, products: products, currencyValue: s.currencyValue);
+      if (done.applied == null || s.trQuote == null) return;
+      _trLast = done.applied;
+      emit(_recalculate(s.copyWith(productViewList: done.lines, productIds: done.productIds,
+          trQuote: s.trQuote!.copyWith(applied: done.applied, undone: false, stale: false,
+              how: event.rate != null && event.rate! > 0 ? 'USE_BILLED' : 'USE'))));
+    });
+
+    on<TrQuoteAddExtra>((event, emit) async {
+      if (state is! SalesOrderAddLoaded) return;
+      if ((state as SalesOrderAddLoaded).productIds.contains(event.itemId)) return;
+      final products = await _trProducts();
+      if (state is! SalesOrderAddLoaded) return;
+      final s = state as SalesOrderAddLoaded;
+      if (s.productIds.contains(event.itemId)) return;
+      final line = newLine(event.itemId, 1, event.rate, products, name: event.name, currencyValue: s.currencyValue);
+      emit(_recalculate(s.copyWith(productViewList: [...s.productViewList, line], productIds: [...s.productIds, event.itemId])));
+    });
 
     on<JobStatusSelected>((event, emit) { if (state is SalesOrderAddLoaded) emit((state as SalesOrderAddLoaded).copyWith(txtJobStatus: event.name, statusId: event.id)); });
     on<LAgentCompanySelected>((event, emit) { if (state is SalesOrderAddLoaded) emit((state as SalesOrderAddLoaded).copyWith(txtLAgentCompany: event.name, lAgentCompanyId: event.id)); });
@@ -214,6 +413,56 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
         txtProductSaleRate: '', txtProductGst: '', txtProductAmount: '',
       );
       emit(_recalculate(updated));
+    });
+
+    on<SaveProductLine>((event, emit) {
+      if (state is! SalesOrderAddLoaded) return;
+      final s0 = state as SalesOrderAddLoaded;
+      final index = event.index != null && event.index! < s0.productViewList.length ? event.index : null;
+      String num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+      // the line is built exactly as the old dialog's Add did (same fields, same pricing)
+      final s = _recalculate(s0.copyWith(
+        productUpdateIndex: index, productId: event.productId, txtProductCode: event.code,
+        txtProductDescription: event.name, txtProductQty: num(event.qty), txtProductSaleRate: num(event.rate),
+        txtProductGst: num(event.gst),
+      ));
+      final product = _buildProduct(s);
+      final list = List<SaleEditDetailModel>.from(s.productViewList);
+      final idList = List<int>.from(s.productIds);
+      if (index != null) {
+        list[index] = product;
+        if (index < idList.length) idList[index] = event.productId;
+      } else {
+        list.add(product);
+        idList.add(event.productId);
+      }
+      emit(_recalculate(s.copyWith(
+        productViewList: list, productIds: idList, productUpdateIndex: null, productId: 0,
+        txtProductCode: '', txtProductDescription: '', txtProductQty: '',
+        txtProductSaleRate: '', txtProductGst: '', txtProductAmount: '',
+      )));
+    });
+
+    on<RatesShown>((event, emit) {
+      // a tap made earlier on the same charge is kept (as the web does)
+      final shown = RateLogItem.shown(event.rates, choice: _rateLog[event.rates.itemId]?.choice);
+      if (shown != null) _rateLog[event.rates.itemId] = shown;
+    });
+
+    on<RateChosen>((event, emit) {
+      final before = _rateLog[event.itemId];
+      if (before != null) _rateLog[event.itemId] = before.chose(event.choice);
+    });
+
+    on<RestoreProduct>((event, emit) {
+      if (state is! SalesOrderAddLoaded) return;
+      final s = state as SalesOrderAddLoaded;
+      final list = List<SaleEditDetailModel>.from(s.productViewList);
+      final idList = List<int>.from(s.productIds);
+      final at = event.index.clamp(0, list.length);
+      list.insert(at, event.line);
+      idList.insert(at.clamp(0, idList.length), event.productId);
+      emit(_recalculate(s.copyWith(productViewList: list, productIds: idList)));
     });
 
     on<PrepareProductEdit>((event, emit) {
@@ -469,6 +718,12 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
 
       if (s.txtCustomer.isEmpty) { emit(s.copyWith(savedMessage: 'Enter Customer Name')); return; }
       if (s.txtJobType.isEmpty) { emit(s.copyWith(savedMessage: 'Enter Job Type')); return; }
+      final missingTime = missingMustFill(
+          s, mustFillNames(AppGlobals.JobTypeDetailsList.map((d) => (name: d.Description, mandatory: d.Mandatory))));
+      if (missingTime != null) { emit(s.copyWith(savedMessage: missingTime)); return; }
+      // the web's past-date block on a new job (past_dates.dart); the review page stops it first
+      final past = pastDateProblems(s, today: _clock());
+      if (past.isNotEmpty) { emit(s.copyWith(savedMessage: past.first.message)); return; }
       if (s.productViewList.isEmpty) { emit(s.copyWith(savedMessage: 'Add Product Details')); return; }
 
       // The question before saving (save_date_checks.dart): either answer continues the save.
@@ -528,8 +783,11 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
 
       try {
         // the shared Java save (POST /api/sale-orders/save, PUT /api/sale-orders/{id})
-        final saved = await _saleOrders.save(saleOrderSaveBody(s, companyId: AppGlobals.Comid, employeeId: AppGlobals.EmpRefId));
+        final saved = await _saleOrders.save(saleOrderSaveBody(s, companyId: AppGlobals.Comid, employeeId: AppGlobals.EmpRefId, seaFreight: event.seaFreight));
         await _sendVesselLinks(s, JsonRead.integer(saved['id'], fallback: s.editId));
+        // not awaited: the log never slows the save
+        unawaited(_sendTrFillLog(s, JsonRead.integer(saved['id'], fallback: s.editId)));
+        unawaited(_sendRateLog(JsonRead.integer(saved['id'], fallback: s.editId)));
         if (s.enquiryId != 0) await _confirmEnquiry(s.enquiryId);
         emit(s.copyWith(progress: true, isSaved: true,
             savedMessage: s.editId > 0 ? 'Updated Successfully' : 'Created Successfully'));
@@ -570,7 +828,7 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
   SalesOrderAddLoaded _applyVisibility(SalesOrderAddLoaded s) {
     bool offVessel = false, loadingVessel = false, lETA = false, flightTime = false, lETB = false, lETD = false, awbNo = false, blCopy = false;
     bool forwarding = false, origin = false, destination = false, zb = false, oETA = false, oETB = false, oETD = false, oShippingAgent = false;
-    bool oAgentName = false, oScn = false, lScn = false, lShipping = false, lAgentName = false, lVesselType = false, oVesselType = false, oPort = false, lPort = false;
+    bool clearanceDate = false, oAgentName = false, oScn = false, lScn = false, lShipping = false, lAgentName = false, lVesselType = false, oVesselType = false, oPort = false, lPort = false;
 
     for (var item in AppGlobals.JobTypeDetailsList) {
       switch (item.Description) {
@@ -583,16 +841,63 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
         case "O SCN": oScn = true; break; case "L SCN": lScn = true; break; case "L AGENT COMPANY": lShipping = true; break;
         case "L AGENT": lAgentName = true; break; case "L VESSEL TYPE": lVesselType = true; break; case "O VESSEL TYPE": oVesselType = true; break;
         case "O PORT": oPort = true; break; case "L PORT": lPort = true; break;
+        case "CLEARANCE DATE": clearanceDate = true; break;
       }
     }
-    final isGC = s.txtJobType == "GENARAL CARGO";
+    // both spellings: the master says GENARAL today and may be corrected to GENERAL
+    final isGC = s.txtJobType == "GENARAL CARGO" || s.txtJobType == "GENERAL CARGO";
     return s.copyWith(
       visibleOffVessel: offVessel, visibleLoadingVessel: loadingVessel, visibleLETA: lETA, visibleFlightTime: flightTime, visibleLETB: lETB, visibleLETD: lETD,
       visibleAWBNo: awbNo, visibleBLCopy: blCopy, visibleFORWARDING: forwarding, visibleOrigin: isGC ? false : origin, visibleDestination: isGC ? false : destination,
       visibleZB: zb, visibleOETA: oETA, visibleOETB: oETB, visibleOETD: oETD, visibleOShippingAgent: oShippingAgent, visibleOAgentName: oAgentName, visibleOScn: oScn,
       visibleLScn: lScn, visibleLShippingAgent: lShipping, visibleLAgentName: lAgentName, visibleLVesselType: lVesselType, visibleOVesselType: oVesselType,
-      visibleOPort: oPort, visibleLPort: lPort, visibleGC: isGC,
+      visibleOPort: oPort, visibleLPort: lPort, visibleGC: isGC, visibleClearanceDate: clearanceDate,
     );
+  }
+
+  /// TR fill log after a save (cc-04): a help only, a failure never stops the save.
+  /// The rate log after a save (not awaited: a help only, never slows or fails the save).
+  Future<void> _sendRateLog(int jobId) async {
+    final api = _charges;
+    if (api == null || jobId <= 0 || _rateLog.isEmpty) return;
+    final items = _rateLog.values.toList();
+    _rateLog.clear();
+    try {
+      await api.logRates(jobId, items);
+    } catch (e, st) {
+      AppLogger.instance.logError(e, st, 'Sale order rate log');
+    }
+  }
+
+  Future<void> _sendTrFillLog(SalesOrderAddLoaded s, int jobId) async {
+    final entry = trLogEntry(s.trQuote);
+    final api = _quotedPrices;
+    if (entry == null || api == null || jobId <= 0) return;
+    try {
+      await api.trFillLog(jobId, entry);
+    } catch (e, st) {
+      AppLogger.instance.logError(e, st, 'Sale order TR fill log');
+    }
+  }
+
+  TrFillRequest? _trRequest(SalesOrderAddLoaded s) => trFillRequestOf(
+        billType: s.dropdownValue, customerId: s.custId, jobTypeId: s.jobTypeId, loadedMaster: s.loadedMaster,
+        lPort: s.txtLPort, oPort: s.txtOPort, origin: s.txtOrigin, destination: s.txtDestination,
+        quantity: s.txtQuantity, truckSize: s.txtTruckSize, weight: s.txtWeight, saleOrderId: s.editId);
+
+  /// The shared product list (code and name of a filled line); empty when it cannot be read.
+  Future<List<Map<String, dynamic>>> _trProducts() async {
+    try {
+      return await _repository.selectProducts();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    await _trWatch?.cancel();
+    return super.close();
   }
 
   SalesOrderAddLoaded _recalculate(SalesOrderAddLoaded s) {
@@ -951,6 +1256,11 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
       productIds: loadedIds,
       currencyValue: AppGlobals.CustomerCurrencyValue, custId: m["customerRefId"] ?? 0, jobTypeId: m["jobMasterRefId"] ?? 0,
       endCustomerId: isEnquiry ? 0 : JsonRead.integer(m["endCustomerRefId"]), txtEndCustomer: isEnquiry ? '' : JsonRead.string(m["endCustomerName"]),
+      // Berth or Boat per side; an order saved with a boat name before the choice existed was a boat
+      loadBy: berthOrBoatOf(m["loadBy"], m["boatName"]), boatName: safeStr(m["boatName"]).trim(),
+      offLoadBy: berthOrBoatOf(m["offLoadBy"], m["offBoatName"]), offBoatName: safeStr(m["offBoatName"]).trim(),
+      loadVesselStatus: safeStr(m["loadVesselStatus"]).trim().toUpperCase(), offVesselStatus: safeStr(m["offVesselStatus"]).trim().toUpperCase(),
+      clearanceDate: clearanceDayOf(safeStr(m["clearanceDate"])),
       lAgentCompanyId: m["agentCompanyRefId"] ?? 0, lAgentId: m["agentMasterRefId"] ?? 0, oAgentCompanyId: m["oAgentCompanyRefId"] ?? 0,
       oAgentId: m["oAgentMasterRefId"] ?? 0, originId: m["originRefId"] ?? 0, destinationId: m["destinationRefId"] ?? 0,
       sealEmpId1: m["sealbyRefid"] ?? 0, sealEmpId2: m["sealbyRefid2"] ?? 0, sealEmpId3: m["sealbyRefid3"] ?? 0,

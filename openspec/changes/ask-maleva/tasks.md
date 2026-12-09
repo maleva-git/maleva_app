@@ -1,0 +1,3 @@
+- [x] 1. Models + API (Java fields), screen, DI registration, CEO Quick Access button
+- [x] 2. Tests (`ask_maleva_test.dart`, CEO Quick Access tests updated); analyze clean on changed files; full `flutter test` passes
+- [ ] 3. Owner: deploy the backend first; device test on the CEO account (type, keyboard mic in Tamil and Malay, Read aloud)

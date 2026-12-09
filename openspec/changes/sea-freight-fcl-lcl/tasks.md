@@ -1,0 +1,5 @@
+- [x] 1. Models + API (job types) + ISO 6346 check
+- [x] 2. Edit answer → state; save body carries `seaFreight` for sea jobs only
+- [x] 3. Sea freight card + container sheet on the sale order screen; save checks
+- [x] 4. `flutter analyze` clean for the new files; `flutter test test/core/sea_freight test/features/transaction` pass
+- [ ] 5. Owner: build after the backend is live; device test (steps in the hand-over note)

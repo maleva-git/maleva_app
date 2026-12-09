@@ -1,3 +1,5 @@
+import 'package:maleva/features/dashboard/month_jobs/month_jobs_card.dart';
+import 'package:maleva/features/dashboard/tr_fill_accuracy/tr_fill_accuracy_card.dart';
 import 'package:maleva/core/colors/colors.dart' as colors;
 import 'package:maleva/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
@@ -162,6 +164,10 @@ class _SalesOrderTabState extends State<SalesOrderTab> {
                             _buildOverviewGrid(context, state, data, isTablet: true, tabIndex: tabIndex),
                             const SizedBox(height: 16),
                             _buildStatusRow(context, state, isTablet: true),
+                            const SizedBox(height: 12),
+                            MonthJobsCard(type: tabIndex + 1, filterLabel: _soFilterLabel(tabIndex)),
+                            // cc-04: how often the TR fill gave the job's rate (the web's Charges check line)
+                            const TrFillAccuracyCard(),
                           ]),
                         ),
                       ),
@@ -195,6 +201,8 @@ class _SalesOrderTabState extends State<SalesOrderTab> {
     );
   }
 
+  static String? _soFilterLabel(int tabIndex) => switch (tabIndex) { 1 => 'With invoice', 2 => 'Without invoice', _ => null };
+
   Widget _buildMobileLayout(BuildContext context, InvoiceLoaded state,
       Map<String, dynamic> data, double screenW, int tabIndex) {
     return Column(
@@ -215,7 +223,12 @@ class _SalesOrderTabState extends State<SalesOrderTab> {
                       _buildOverviewSection(context, state, data,tabIndex: tabIndex),
                       const SizedBox(height: 14),
                       _buildStatusRow(context, state, isTablet: false),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 12),
+                      // mjs1: the month's jobs by status, employee and customer (CEO + Super Admin see this tab)
+                      MonthJobsCard(type: tabIndex + 1, filterLabel: _soFilterLabel(tabIndex)),
+                      // cc-04: how often the TR fill gave the job's rate (the web's Charges check line)
+                      const TrFillAccuracyCard(),
+                      const SizedBox(height: 12),
                       _buildTrendHeader(state, isTablet: false),
                       const SizedBox(height: 10),
                     ],

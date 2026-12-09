@@ -117,8 +117,8 @@ class IrSummary {
 class TruckLocationSummary {
   const TruckLocationSummary({required this.filled, required this.notFilled, required this.workshop});
 
-  /// Sold trucks are left out; a truck in workshop counts as workshop only; a row ticked Done is
-  /// finished for the week, so it is never "not filled".
+  /// Sold trucks are left out; a truck in workshop counts as workshop only; a truck Done today
+  /// (its own tick, or assigned in Planning) is never "not filled".
   factory TruckLocationSummary.of(TruckLocationWeek week, String today) {
     final day = week.days.indexOf(today);
     var filled = 0, notFilled = 0, workshop = 0;
@@ -132,7 +132,7 @@ class TruckLocationSummary {
       final cell = day >= 0 && day < r.locations.length ? r.locations[day].trim() : '';
       if (cell.isNotEmpty) {
         filled++;
-      } else if (!r.done) {
+      } else if (!r.doneOn(day) && !r.plannedOn(day)) {
         notFilled++;
       }
     }

@@ -189,7 +189,7 @@ class _AirfreightView extends StatelessWidget {
       childAspectRatio: 1.1,
       children: [
         // this month's sale order numbers: the CEO's only (change ceo-only-sale-order-numbers)
-        if (signedInIsCeo())
+        if (signedInSeesSaleOrderNumbers())
         _PremiumStatCard(
           title: 'Total Orders',
           value: state.totalCount.toString(),
@@ -202,14 +202,14 @@ class _AirfreightView extends StatelessWidget {
           icon: Icons.receipt_long_rounded,
           gradientColors: const [colour.kAccentRed, colour.cRose],
         ),
-        if (signedInIsCeo())
+        if (signedInSeesSaleOrderNumbers())
         _PremiumStatCard(
           title: 'Billed',
           value: state.totalBilledCount.toString(),
           icon: Icons.check_circle_outline_rounded,
           gradientColors: const [colour.kSuccess, colour.kGreen],
         ),
-        if (signedInIsCeo())
+        if (signedInSeesSaleOrderNumbers())
         _PremiumStatCard(
           title: 'Unbilled',
           value: state.totalUnBilledCount.toString(),

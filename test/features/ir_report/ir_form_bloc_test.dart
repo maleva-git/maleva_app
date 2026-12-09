@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:maleva/core/network/api_failure.dart';
 import 'package:maleva/features/ir_report/domain/entities/ir_draft.dart';
 import 'package:maleva/features/ir_report/domain/entities/ir_lookup.dart';
+import 'package:maleva/features/ir_report/domain/entities/ir_photo.dart';
 import 'package:maleva/features/ir_report/domain/entities/ir_report.dart';
 import 'package:maleva/features/ir_report/domain/repositories/ir_repository.dart';
 import 'package:maleva/features/ir_report/presentation/form/bloc/ir_form_bloc.dart';
@@ -62,6 +63,25 @@ void main() {
       expect(bloc.state.draft.status, open);
       expect(bloc.state.isNew, isTrue);
       verifyNever(() => repository.getById(any()));
+    },
+  );
+
+  blocTest<IrFormBloc, IrFormState>(
+    'a driver\'s new report starts with themselves, Transportation, and no employee list',
+    setUp: () => when(() => repository.lookups(includeEmployees: false)).thenAnswer((_) async =>
+        const IrLookups(
+          statuses: [underReview, open],
+          departments: [transportation],
+          drivers: [LookupOption(id: 55, name: 'ALI')],
+        )),
+    build: buildBloc,
+    act: (bloc) => bloc.add(const IrFormStarted(driverId: 55)),
+    verify: (bloc) {
+      expect(bloc.state.loadStatus, IrViewStatus.success);
+      expect(bloc.state.draft.status, open);
+      expect(bloc.state.draft.department, transportation);
+      expect(bloc.state.draft.driver.refId, 55);
+      verify(() => repository.lookups(includeEmployees: false)).called(1);
     },
   );
 
@@ -145,4 +165,56 @@ void main() {
       expect(bloc.state.message?.text, 'Status 1 was not found for this company');
     },
   );
+
+  group('photos', () {
+    const photo = IrPhoto(name: 'a.jpg', path: '/Upload/1/IRReport/7/a.jpg');
+
+    blocTest<IrFormBloc, IrFormState>(
+      'a new report keeps picked photos and sends them right after the save',
+      setUp: () {
+        when(() => repository.save(any())).thenAnswer((_) async => savedReport);
+        when(() => repository.addPhotos(7, ['/tmp/a.jpg'])).thenAnswer((_) async => [photo]);
+      },
+      build: buildBloc,
+      seed: () => ready(completeDraft),
+      act: (bloc) => bloc
+        ..add(const IrFormPhotosPicked(['/tmp/a.jpg']))
+        ..add(const IrFormSubmitted()),
+      verify: (bloc) {
+        expect(bloc.state.submitStatus, IrSubmitStatus.success);
+        expect(bloc.state.photoWarning, isNull);
+        verify(() => repository.addPhotos(7, ['/tmp/a.jpg'])).called(1);
+      },
+    );
+
+    blocTest<IrFormBloc, IrFormState>(
+      'the report is still saved when its photos fail, with a warning',
+      setUp: () {
+        when(() => repository.save(any())).thenAnswer((_) async => savedReport);
+        when(() => repository.addPhotos(any(), any())).thenThrow(const ApiFailure('offline'));
+      },
+      build: buildBloc,
+      seed: () => ready(completeDraft),
+      act: (bloc) => bloc
+        ..add(const IrFormPhotosPicked(['/tmp/a.jpg']))
+        ..add(const IrFormSubmitted()),
+      verify: (bloc) {
+        expect(bloc.state.submitStatus, IrSubmitStatus.success);
+        expect(bloc.state.photoWarning, isNotNull);
+      },
+    );
+
+    blocTest<IrFormBloc, IrFormState>(
+      'a saved report uploads picked photos at once',
+      setUp: () => when(() => repository.addPhotos(7, ['/tmp/b.jpg'])).thenAnswer((_) async => [photo]),
+      build: buildBloc,
+      seed: () => ready(completeDraft.copyWith()).copyWith(draft: IrDraft.fromReport(savedReport, lookups)),
+      act: (bloc) => bloc.add(const IrFormPhotosPicked(['/tmp/b.jpg'])),
+      verify: (bloc) {
+        expect(bloc.state.photos, [photo]);
+        expect(bloc.state.pendingPhotos, isEmpty);
+        expect(bloc.state.photoBusy, isFalse);
+      },
+    );
+  });
 }

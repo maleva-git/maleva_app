@@ -25,8 +25,10 @@ class _DriverDashboardState extends State<DriverDashboard> with SingleTickerProv
   @override
   void initState() {
     super.initState();
-    // owner 2026-10-28: Today, Fuel, Maintenance, Truck License, Salary, Driver Leave (Transport, Summons, PDO removed)
-    _tabController = TabController(length: 6, vsync: this);
+    // owner 2026-10-28: Today, Fuel, Maintenance, Truck License, Salary, Driver Leave (Transport, Summons, PDO removed);
+    // owner 2026-11-06: Safety (safety equipment handover) after Fuel
+    // owner 2026-11-30 / 12-01: My Papers (own papers + the assigned truck's papers) as the 3rd tab
+    _tabController = TabController(length: 9, vsync: this);
   }
 
   @override

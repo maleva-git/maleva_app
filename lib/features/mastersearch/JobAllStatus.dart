@@ -4,17 +4,24 @@ import 'package:maleva/core/utils/app_globals.dart';
 import 'package:maleva/core/colors/colors.dart' as colour;
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:maleva/features/operations/models/job_all_status_model.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/status_steps.dart';
 
 class JobAllStatus extends StatefulWidget {
   final int Searchby;
   final int SearchId;
   final int JobTypeId;
 
+  /// The job's present status id, given by the sale order form (0 = none yet): the rows then show
+  /// the job's steps - a tick on passed ones, "Now", "Next", a step number - and Z-CANCEL / TBA show
+  /// "not a step". Null (every other screen) = plain rows, as before.
+  final int? currentStatusId;
+
   const JobAllStatus(
       {super.key,
       required this.Searchby,
       required this.SearchId,
-      required this.JobTypeId});
+      required this.JobTypeId,
+      this.currentStatusId});
   @override
   _JobAllStatusstate createState() {
     return _JobAllStatusstate();
@@ -140,6 +147,12 @@ class _JobAllStatusstate extends State<JobAllStatus> {
                                 itemCount: filtersearchlist.length,
                                 itemBuilder: (context, index) {
                                   final item = filtersearchlist[index];
+                                  // steps come from the whole list, so searching never changes a step number
+                                  final steps = widget.currentStatusId == null
+                                      ? null
+                                      : statusSteps(AppGlobals.JobAllStatusList, widget.currentStatusId!);
+                                  final step = steps?[item.Status];
+                                  final offPath = steps != null && isOffPath(item.StatusName.toString());
                                   return Container(
                                     margin: const EdgeInsets.only(bottom: 12),
                                     decoration: BoxDecoration(
@@ -173,16 +186,35 @@ class _JobAllStatusstate extends State<JobAllStatus> {
                                                 color: colour.commonColor.withValues(alpha: 0.08),
                                                 shape: BoxShape.circle,
                                               ),
-                                              child: const Icon(Icons.list_alt_rounded, color: colour.commonColor, size: 20),
+                                              child: steps == null || offPath
+                                                  ? const Icon(Icons.list_alt_rounded, color: colour.commonColor, size: 20)
+                                                  : SizedBox(
+                                                      width: 20, height: 20,
+                                                      child: Center(
+                                                        child: step?.state == JobStepState.done
+                                                            ? const Icon(Icons.check_rounded, color: Color(0xFF16A34A), size: 20)
+                                                            : Text('${step?.step ?? ''}',
+                                                                style: AppTypography.bodySmall(color: colour.commonColor)
+                                                                    .copyWith(fontWeight: FontWeight.w800)),
+                                                      ),
+                                                    ),
                                             ),
                                             const SizedBox(width: 16),
                                             Expanded(
                                               child: Text(
                                                 item.StatusName.toString(),
-                                                style: AppTypography.heading2(color: const Color(0xFF1A2E5A)),
+                                                style: AppTypography.heading2(
+                                                    color: step?.state == JobStepState.done ? Colors.grey.shade500 : const Color(0xFF1A2E5A)),
                                               ),
                                             ),
-                                            Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400, size: 24),
+                                            if (offPath)
+                                              Text('not a step', style: AppTypography.bodySmall(color: Colors.grey.shade500))
+                                            else if (step?.state == JobStepState.now)
+                                              const _StepTag(text: 'Now', background: Color(0xFF2563EB), foreground: Colors.white)
+                                            else if (step?.state == JobStepState.next)
+                                              const _StepTag(text: 'Next', background: Color(0xFFD1FAE5), foreground: Color(0xFF065F46))
+                                            else
+                                              Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400, size: 24),
                                           ],
                                         ),
                                       ),
@@ -196,6 +228,24 @@ class _JobAllStatusstate extends State<JobAllStatus> {
                 ),
               ),
             ),
+    );
+  }
+}
+
+/// "Now" / "Next" at the end of a status row.
+class _StepTag extends StatelessWidget {
+  const _StepTag({required this.text, required this.background, required this.foreground});
+
+  final String text;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(999)),
+      child: Text(text, style: AppTypography.bodySmall(color: foreground).copyWith(fontWeight: FontWeight.w800)),
     );
   }
 }

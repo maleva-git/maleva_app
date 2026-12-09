@@ -1,0 +1,4 @@
+- [x] 1. `missingVesselTime` + `isVesselToVesselName` (pure rules)
+- [x] 2. Save handler stops with the message before the save
+- [x] 3. Unit tests; analyze clean; sale order tests pass
+- [ ] 4. Device test by the owner (new job without ETA is stopped; old job updates; VESSEL TO VESSEL saves)

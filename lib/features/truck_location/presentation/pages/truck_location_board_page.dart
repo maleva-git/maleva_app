@@ -60,8 +60,6 @@ class _TruckLocationBoardPageState extends State<TruckLocationBoardPage>
                 : TruckLocationSort.byTruck));
       case 'fill_day':
         bloc.add(const TruckLocationFillDayPressed());
-      case 'show_done':
-        bloc.add(const TruckLocationShowDoneToggled());
     }
   }
 
@@ -102,8 +100,8 @@ class _TruckLocationBoardPageState extends State<TruckLocationBoardPage>
             appBar: AppBar(
               backgroundColor: AppTokens.appBarBg,
               iconTheme: const IconThemeData(color: AppTokens.appBarIcon),
-              title: Text('Truck Location',
-                  style: AppTypography.pageTitleWhite),
+              title:
+                  Text('Truck Location', style: AppTypography.pageTitleWhite),
               bottom: TabBar(
                 controller: _tabController,
                 indicatorColor: Colors.white,
@@ -115,7 +113,8 @@ class _TruckLocationBoardPageState extends State<TruckLocationBoardPage>
                 if (_tabController.index == 1)
                   IconButton(
                     tooltip: _expandAll ? 'Collapse all' : 'Expand all',
-                    icon: Icon(_expandAll ? Icons.unfold_less : Icons.unfold_more),
+                    icon: Icon(
+                        _expandAll ? Icons.unfold_less : Icons.unfold_more),
                     onPressed: () => setState(() {
                       _expandAll = !_expandAll;
                       _expandAllVersion++;
@@ -142,11 +141,6 @@ class _TruckLocationBoardPageState extends State<TruckLocationBoardPage>
                     PopupMenuItem(
                       value: 'fill_day',
                       child: Text('Fill $dayName from previous'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: 'show_done',
-                      checked: state.showDone,
-                      child: Text('Show done (${state.doneCount})'),
                     ),
                   ],
                 ),

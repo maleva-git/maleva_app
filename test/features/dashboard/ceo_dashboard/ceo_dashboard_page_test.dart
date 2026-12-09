@@ -164,9 +164,9 @@ void main() {
   });
 
   testWidgets('the quick access buttons are on the screen, as on the web', (tester) async {
-    await pump(tester, const Size(1200, 900));
+    await pump(tester, const Size(2000, 900)); // wide enough for every button; the row scrolls on a phone
     expect(find.byKey(const Key('ceo_quick_access')), findsOneWidget);
-    for (final id in ['truck_planning', 'truck_location', 'vessel_planning', 'incident_report', 'mail_monitor']) {
+    for (final id in ['ask_maleva', 'cs_job_board', 'customer_master', 'customer_slowing', 'tr_job_target', 'truck_planning', 'truck_location', 'vessel_planning', 'incident_report', 'mail_monitor']) {
       expect(find.byKey(Key('ceo_go_$id')), findsOneWidget, reason: id);
     }
     expect(tester.takeException(), isNull);

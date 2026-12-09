@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:intl/intl.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:maleva/core/vessel_changes/vessel_changes_api.dart';
+import 'package:maleva/core/vessel_changes/vessel_changes_models.dart';
+import 'package:maleva/core/widgets/ui/ui.dart';
 
 import '../../../../../core/theme/tokens.dart';
 import '../../../../../core/models/model.dart';
@@ -18,7 +20,10 @@ import '../bloc/vesselplanningweb_bloc.dart';
 import '../bloc/vesselplanningweb_event.dart';
 import '../bloc/vesselplanningweb_state.dart';
 import '../data/vesselplanningweb_repository.dart';
+import '../models/clearance_rules.dart';
 import '../models/vesselplanningweb_model.dart';
+import 'clearance/clearance_job_sheet.dart';
+import 'clearance/clearance_widgets.dart';
 import 'port_search_field.dart';
 import 'vesselplanning_update_sheet.dart';
 import 'vesselplanningweb_saved_sheet.dart';
@@ -103,8 +108,18 @@ class VesselPlanningWebView extends StatefulWidget {
 class _VesselPlanningWebViewState extends State<VesselPlanningWebView> {
   // Data State
   List<VesselPlanningWebModel> _currentData = [];
-  bool _isSortMode = false;
   String _searchQuery = '';
+
+  // View state of the phone screen (change cargo-clearance-phone-view). None of it changes what Save sends.
+  /// Jobs under each vessel (true) or the flat plan order with the drag handle (false).
+  bool _byVessel = true;
+  bool _filterOpen = false;
+  bool _searchOpen = false;
+  bool _changedOnly = false;
+  String? _portKey;
+
+  /// The legs whose vessel time the port changed, by sale order id; empty until the server answers.
+  Map<int, List<EtaCheck>> _changed = const {};
   final TextEditingController _searchCtrl = TextEditingController();
 
   // Master UI State
@@ -216,19 +231,50 @@ class _VesselPlanningWebViewState extends State<VesselPlanningWebView> {
     });
   }
 
-  List<VesselPlanningWebModel> get _filtered {
-    if (_searchQuery.isEmpty) return _currentData;
-    final q = _searchQuery.toLowerCase();
-    return _currentData.where((d) {
-      return d.jobNo.toLowerCase().contains(q) ||
-          d.jobName.toLowerCase().contains(q) ||
-          d.customerName.toLowerCase().contains(q) ||
-          d.sPort.toLowerCase().contains(q) ||
-          d.vessel.toLowerCase().contains(q) ||
-          d.loadingvesselname.toLowerCase().contains(q) ||
-          d.offvesselname.toLowerCase().contains(q) ||
-          d.jobStatus.toLowerCase().contains(q);
-    }).toList();
+  /// The jobs after the screen's own filters: search box, port chip, ETA changed tile.
+  List<VesselPlanningWebModel> get _visible => [
+        for (final job in _currentData)
+          if (matchesSearch(job, _searchQuery) &&
+              (_portKey == null || isAtPort(job, _portKey!)) &&
+              (!_changedOnly || _changed.containsKey(job.saleOrderMasterRefId)))
+            job
+      ];
+
+  /// Asks the port schedule about the searched jobs. A failed read leaves the jobs as they are, unmarked.
+  Future<void> _loadChanges(List<VesselPlanningWebModel> jobs) async {
+    try {
+      final checks = await sl<VesselChangesApi>().forJobs([for (final job in jobs) job.saleOrderMasterRefId]);
+      if (mounted) setState(() => _changed = changedByJob(checks));
+    } catch (_) {
+      if (mounted) setState(() => _changed = const {});
+    }
+  }
+
+  void _pickQuickDay(QuickDay day) {
+    final range = quickRange(day, DateTime.now());
+    setState(() {
+      _etaDate = range.from;
+      _toDate = range.to;
+    });
+    _doSearch();
+  }
+
+  Future<void> _refresh() async {
+    final bloc = context.read<VesselPlanningWebBloc>();
+    _doSearch();
+    await bloc.stream.firstWhere((state) => state is VesselPlanningWebLoaded || state is VesselPlanningWebError);
+  }
+
+  void _openJob(VesselPlanningWebModel job, ClearanceSide side) {
+    showClearanceJobSheet(
+      context,
+      job: job,
+      side: side,
+      changes: _changed[job.saleOrderMasterRefId] ?? const [],
+      today: DateTime.now(),
+      loadingVessel: loadingVesselText(job),
+      onUpdate: widget.pageEdit ? () => _showUpdateSheet(context, job) : null,
+    );
   }
 
   void _doSearch() {
@@ -271,7 +317,7 @@ class _VesselPlanningWebViewState extends State<VesselPlanningWebView> {
   }
 
   void _deletePlanning() async {
-    final bool ok = await ConfirmationMsgYesNo(context, 'Do You Want To Delete VESSEL PLANING ?');
+    final bool ok = await ConfirmationMsgYesNo(context, 'Do You Want To Delete CARGO CLEARANCE ?');
     if (ok == true) {
       if (!mounted) return;
       context
@@ -335,33 +381,37 @@ class _VesselPlanningWebViewState extends State<VesselPlanningWebView> {
 
   @override
   Widget build(BuildContext context) {
+    // A light theme for this screen: it is read outdoors, and the filter panel below is drawn on white.
+    return Theme(
+      data: AppTheme.light(),
+      child: Builder(builder: _buildScreen),
+    );
+  }
+
+  Widget _buildScreen(BuildContext context) {
     return Scaffold(
-      backgroundColor: colour.kPageBg,
       appBar: AppBar(
-        automaticallyImplyLeading: false,
-        elevation: 0,
-        toolbarHeight: 62,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(gradient: kGradient),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-          color: Colors.white,
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          "Vessel Planning",
-          style: AppTypography.heading1(color: Colors.white, fontWeight: FontWeight.w700),
-        ),
+        title: const Text('Cargo Clearance'),
         actions: [
+          IconButton(
+            icon: Icon(_searchOpen ? Icons.search_off_rounded : Icons.search_rounded),
+            tooltip: _searchOpen ? 'Close search' : 'Search the jobs',
+            onPressed: () => setState(() {
+              _searchOpen = !_searchOpen;
+              if (!_searchOpen) {
+                _searchCtrl.clear();
+                _searchQuery = '';
+              }
+            }),
+          ),
           if (_currentMasterId > 0 && widget.pageDelete)
             IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.white),
-              tooltip: 'Delete Vessel Planning',
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Delete Cargo Clearance',
               onPressed: _deletePlanning,
             ),
           IconButton(
-            icon: const Icon(Icons.folder_copy_outlined, color: Colors.white),
+            icon: const Icon(Icons.folder_copy_outlined),
             tooltip: 'View Saved Plannings',
             onPressed: () => _showSavedPlanningsSheet(context),
           ),
@@ -385,44 +435,213 @@ class _VesselPlanningWebViewState extends State<VesselPlanningWebView> {
           }
 
           if (state is VesselPlanningWebLoaded) {
-            if (state.dataList.isEmpty) {
-              msgshow('No Results', ' No data found for the selected criteria.', Colors.white, colour.kHeaderGradEnd, null, 14, null, null, context, 2);
-            }
             if (state.masterData != null) {
               _populateMasterData(state.masterData!);
             }
+            _loadChanges(state.dataList);
           }
         },
         builder: (context, state) {
-          bool isLoading = state is VesselPlanningWebLoading ||
-              state is VesselPlanningWebActionLoading;
+          final loading = state is VesselPlanningWebLoading;
+          final saving = state is VesselPlanningWebActionLoading;
 
           if (state is VesselPlanningWebLoaded) {
             _currentData = List.from(state.dataList)..sort((a, b) => a.sortBy.compareTo(b.sortBy));
           }
 
-          return ListView(
-            children: [
-              _buildMasterPanel(context),
-              if (isLoading)
-                Padding(
-                  padding: EdgeInsets.all(20.0),
-                  child: SpinKitFoldingCube(
-                      color: colour.kHeaderGradEnd, size: 35.0),
-                )
-              else
-                _buildCardList(context),
-            ],
-          );
+          final now = DateTime.now();
+          final visible = _visible;
+          final groups = groupByVessel(visible);
+          final ticked = _currentData.where((job) => job.isChecked).length;
+          // counted before the ETA changed tile filters, so the tile keeps its number while it is on
+          final changedCount = [
+            for (final job in _currentData)
+              if (matchesSearch(job, _searchQuery) &&
+                  (_portKey == null || isAtPort(job, _portKey!)) &&
+                  _changed.containsKey(job.saleOrderMasterRefId))
+                job
+          ].length;
+
+          return Column(children: [
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _refresh,
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        ClearanceDayChips(active: activeQuickDay(_etaDate, _toDate, now), onPick: _pickQuickDay),
+                        ClearanceTiles(
+                          jobs: visible.length,
+                          vessels: vesselCount(groups),
+                          changed: changedCount,
+                          changedOnly: _changedOnly,
+                          onToggleChanged: () => setState(() => _changedOnly = !_changedOnly),
+                        ),
+                        ClearanceChipRow(
+                          filterOpen: _filterOpen,
+                          onFilter: () => setState(() => _filterOpen = !_filterOpen),
+                          ports: portCounts([for (final job in _currentData) if (matchesSearch(job, _searchQuery)) job]),
+                          portKey: _portKey,
+                          onPort: (key) => setState(() => _portKey = key),
+                          byVessel: _byVessel,
+                          onByVessel: (value) => setState(() => _byVessel = value),
+                        ),
+                        if (_searchOpen)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                            child: TextField(
+                              controller: _searchCtrl,
+                              autofocus: true,
+                              textInputAction: TextInputAction.search,
+                              onChanged: (value) => setState(() => _searchQuery = value.trim()),
+                              decoration: const InputDecoration(
+                                hintText: 'Job, vessel, customer, port, person',
+                                prefixIcon: Icon(Icons.search_rounded),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        if (_filterOpen) _buildMasterPanel(context),
+                      ]),
+                    ),
+                    if (loading)
+                      // SkeletonList and the state boxes scroll inside: they need the bounded height SliverFillRemaining gives
+              const SliverFillRemaining(child: SkeletonList(count: 5))
+                    else if (visible.isEmpty)
+                      SliverFillRemaining(
+                        child: EmptyState(
+                          title: _currentData.isEmpty ? 'No jobs for these days' : 'No job matches',
+                          message: _currentData.isEmpty
+                              ? 'Pick another day above, or open Filter to change the days and ports.'
+                              : 'Clear the search, the port or the ETA changed filter to see the rest.',
+                          icon: Icons.directions_boat_outlined,
+                          actionLabel: _currentData.isEmpty ? null : 'Show all jobs',
+                          onAction: () => setState(() {
+                            _searchCtrl.clear();
+                            _searchQuery = '';
+                            _portKey = null;
+                            _changedOnly = false;
+                          }),
+                        ),
+                      )
+                    else if (_byVessel)
+                      ..._vesselSlivers(groups, now)
+                    else
+                      _planOrderSliver(visible),
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  ],
+                ),
+              ),
+            ),
+            ClearanceSaveBar(
+              ticked: ticked,
+              total: _currentData.length,
+              busy: saving,
+              onSave: () => _savePlanning(context),
+            ),
+          ]);
         },
       ),
+    );
+  }
+
+  /// One block per vessel: its heading stays on top while its jobs scroll. The Now line sits before the first
+  /// vessel still to come, when today is among the searched days.
+  List<Widget> _vesselSlivers(List<VesselGroup> groups, DateTime now) {
+    final nowAt = nowIndex(groups, now, _etaDate, _toDate);
+    final todaySearched = activeNowRange(now, _etaDate, _toDate);
+    final next = todaySearched ? groups.indexWhere((g) => g.time != null && !g.time!.isBefore(now)) : -1;
+    return [
+      for (var i = 0; i < groups.length; i++) ...[
+        if (nowAt == i) SliverToBoxAdapter(child: ClearanceNowLine(now: now)),
+        SliverMainAxisGroup(slivers: [
+          PinnedHeaderSliver(
+            child: ClearanceVesselHeader(
+              group: groups[i],
+              today: now,
+              isNext: next == i,
+              change: _vesselChange(groups[i], now),
+            ),
+          ),
+          SliverList.builder(
+            itemCount: groups[i].lines.length,
+            itemBuilder: (context, index) {
+              final line = groups[i].lines[index];
+              return ClearanceJobRow(
+                key: ValueKey('${groups[i].key}|${line.job.saleOrderMasterRefId}'),
+                job: line.job,
+                side: line.side,
+                other: line.other,
+                changed: changeFor(_changed, line.job, line.side) != null,
+                onTap: () => _openJob(line.job, line.side),
+                onTick: (value) => setState(() => line.job.isChecked = value),
+              );
+            },
+          ),
+        ]),
+      ],
+      if (nowAt == groups.length) SliverToBoxAdapter(child: ClearanceNowLine(now: now)),
+    ];
+  }
+
+  /// The changed time to say on a vessel's heading: the first changed leg among its jobs.
+  ChangeText? _vesselChange(VesselGroup group, DateTime today) {
+    for (final line in group.lines) {
+      final check = changeFor(_changed, line.job, line.side);
+      final text = check == null ? null : changeText(check, today);
+      if (text != null) return text;
+    }
+    return null;
+  }
+
+  /// The flat list in the plan's own order, with the grip that moves a job. Moving is off while a filter hides
+  /// jobs, because the hidden jobs would lose their place.
+  Widget _planOrderSliver(List<VesselPlanningWebModel> visible) {
+    final canMove = visible.length == _currentData.length;
+    return SliverReorderableList(
+      itemCount: visible.length,
+      // onReorderItem gives the new place already counted without the moved job
+      onReorderItem: (oldIndex, newIndex) {
+        if (!canMove) return;
+        setState(() {
+          final item = _currentData.removeAt(oldIndex);
+          _currentData.insert(newIndex, item);
+          for (int i = 0; i < _currentData.length; i++) {
+            _currentData[i].sortBy = i + 1;
+          }
+        });
+      },
+      itemBuilder: (context, index) {
+        final job = visible[index];
+        final side = mainSide(job);
+        return ClearanceJobRow(
+          key: ValueKey(job.saleOrderMasterRefId),
+          job: job,
+          side: side,
+          changed: _changed.containsKey(job.saleOrderMasterRefId),
+          onTap: () => _openJob(job, side),
+          onTick: (value) => setState(() => job.isChecked = value),
+          dragHandle: canMove
+              ? ReorderableDragStartListener(
+                  index: index,
+                  child: const SizedBox(
+                    width: 44,
+                    height: 48,
+                    child: Icon(Icons.drag_indicator_rounded, semanticLabel: 'Move this job'),
+                  ),
+                )
+              : null,
+        );
+      },
     );
   }
 
   Widget _buildMasterPanel(BuildContext context) {
     return ExpansionTile(
       initiallyExpanded: true,
-      title: Text("Master Filters & Planning Info",
+      title: Text("Days, ports and plan details",
           style: AppTypography.heading3(color: colour.kTextDark, fontWeight: FontWeight.w700)),
       childrenPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       backgroundColor: Colors.white,
@@ -489,7 +708,7 @@ class _VesselPlanningWebViewState extends State<VesselPlanningWebView> {
               onChanged: (val) => setState(() => _deliveryDone = val ?? true),
               activeColor: AppTokens.invoiceHeaderStart,
             ),
-            Text("Delivery Done",
+            Text("Onboard Done",
                 style: AppTypography.bodyMedium()),
           ],
         ),
@@ -710,136 +929,6 @@ class _VesselPlanningWebViewState extends State<VesselPlanningWebView> {
       ],
     );
   }
-
-  Widget _buildCardList(BuildContext context) {
-    final filtered = _filtered;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-          child: Container(
-            height: 40,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTokens.maintCardBorder),
-            ),
-            child: TextField(
-              controller: _searchCtrl,
-              onChanged: (v) => setState(() => _searchQuery = v),
-              style: AppTypography.bodyLarge(color: colour.kTextDark, fontWeight: FontWeight.w600),
-              decoration: InputDecoration(
-                hintText: 'Search within grid...',
-                hintStyle: AppTypography.bodyLarge(color: AppTokens.planTextMuted),
-                border: InputBorder.none,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                prefixIcon: const Icon(Icons.search_rounded,
-                    color: colour.kHeaderGradEnd, size: 20),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded,
-                            size: 18, color: AppTokens.planTextMuted),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-              ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: Row(
-            children: [
-              Text('${filtered.length} jobs',
-                  style: AppTypography.bodyMedium(color: AppTokens.planTextMuted, fontWeight: FontWeight.w600)),
-              const Spacer(),
-              if (filtered.isNotEmpty)
-                TextButton.icon(
-                  onPressed: () {
-                    if (_searchQuery.isNotEmpty) {
-                      msgshow('Cannot Sort', 'Please clear the search filter before sorting.', Colors.white, Colors.orangeAccent, null, 14, null, null, context, 2);
-                      return;
-                    }
-                    setState(() {
-                      _isSortMode = !_isSortMode;
-                    });
-                  },
-                  icon: Icon(_isSortMode ? Icons.check : Icons.sort, size: 16, color: _isSortMode ? Colors.green : AppTokens.planTextMuted),
-                  label: Text(_isSortMode ? 'DONE' : 'SORT', style: TextStyle(fontSize: 12, color: _isSortMode ? Colors.green : AppTokens.planTextMuted, fontWeight: FontWeight.bold)),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (filtered.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 40, bottom: 40),
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.search_off_rounded, size: 50, color: Colors.grey),
-                  const SizedBox(height: 12),
-                  Text('No Data Found',
-                      style: AppTypography.heading1(color: Colors.grey.shade600, fontWeight: FontWeight.w600)),
-                ],
-              ),
-            ),
-          )
-        else if (_isSortMode)
-          ReorderableListView.builder(
-            buildDefaultDragHandles: false,
-            shrinkWrap: true,
-            physics: const ClampingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 80),
-            itemCount: filtered.length,
-            onReorder: (oldIndex, newIndex) {
-              setState(() {
-                if (newIndex > oldIndex) {
-                  newIndex -= 1;
-                }
-                final item = _currentData.removeAt(oldIndex);
-                _currentData.insert(newIndex, item);
-                for (int i = 0; i < _currentData.length; i++) {
-                  _currentData[i].sortBy = i + 1;
-                }
-              });
-            },
-            itemBuilder: (ctx, i) => _JobCard(
-              key: ValueKey(filtered[i].saleOrderMasterRefId),
-              index: i,
-              isSortMode: true,
-              data: filtered[i],
-              onLongPress: () => _showUpdateSheet(context, filtered[i]),
-              onCheckChanged: (val) =>
-                  setState(() => filtered[i].isChecked = val ?? false),
-            ),
-          )
-        else
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const ClampingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 80),
-            itemCount: filtered.length,
-            itemBuilder: (ctx, i) => _JobCard(
-              key: ValueKey(filtered[i].saleOrderMasterRefId),
-              data: filtered[i],
-              onLongPress: () => _showUpdateSheet(context, filtered[i]),
-              onCheckChanged: (val) =>
-                  setState(() => filtered[i].isChecked = val ?? false),
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 class _TextFieldItem extends StatelessWidget {
@@ -953,258 +1042,3 @@ class _EtaChip extends StatelessWidget {
 }
 
 // ─── Job Card ─────────────────────────────────────────────────────────────────
-class _JobCard extends StatelessWidget {
-  final VesselPlanningWebModel data;
-  final VoidCallback onLongPress;
-  final ValueChanged<bool?> onCheckChanged;
-  final bool isSortMode;
-  final int index;
-
-  const _JobCard({
-    super.key,
-    required this.data,
-    required this.onLongPress,
-    required this.onCheckChanged,
-    this.isSortMode = false,
-    this.index = 0,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onLongPress: onLongPress,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        margin: const EdgeInsets.only(bottom: 10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: data.isChecked
-                ? AppTokens.invoiceHeaderStart
-                : AppTokens.maintCardBorder,
-            width: data.isChecked ? 1.5 : 0.8,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: data.isChecked
-                  ? AppTokens.invoiceHeaderStart.withValues(alpha: 0.12)
-                  : Colors.black.withValues(alpha: 0.05),
-              blurRadius: data.isChecked ? 12 : 6,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            // ── Header bar ───────────────────────────────────────────
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    AppTokens.invoiceHeaderStart.withValues(alpha: 0.08),
-                    colour.kHeaderGradEnd.withValues(alpha: 0.05),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(14)),
-              ),
-              child: Row(
-                children: [
-                  // Checkbox or Drag Handle
-                  if (isSortMode)
-                    ReorderableDragStartListener(
-                      index: index,
-                      child: Padding(
-                        padding: EdgeInsets.only(right: 8.0),
-                        child: Icon(Icons.drag_handle_rounded, color: Colors.grey, size: 24),
-                      ),
-                    )
-                  else
-                    GestureDetector(
-                      onTap: () => onCheckChanged(!data.isChecked),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          gradient: data.isChecked ? kGradient : null,
-                          border: data.isChecked
-                              ? null
-                              : Border.all(
-                                  color: AppTokens.maintCardBorder, width: 1.5),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: data.isChecked
-                            ? const Icon(Icons.check_rounded,
-                                size: 13, color: Colors.white)
-                            : null,
-                      ),
-                    ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      data.jobNo.isNotEmpty
-                          ? data.jobNo
-                          : '#${data.saleOrderMasterRefId}',
-                      style: AppTypography.heading3(color: AppTokens.invoiceHeaderStart, fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  // Status badge
-                  if (data.jobStatus.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppTokens.statusSuccess.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: AppTokens.statusSuccess.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Text(
-                        data.jobStatus,
-                        style: AppTypography.badgeText(color: AppTokens.statusSuccess, fontWeight: FontWeight.w700),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  const SizedBox(width: 8),
-                  // Long press hint
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      gradient: kGradient,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Icon(Icons.edit_rounded,
-                        size: 13, color: Colors.white),
-                  ),
-                ],
-              ),
-            ),
-
-            // ── Body ─────────────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                children: [
-                  if (data.jobName.isNotEmpty)
-                    _CardRow(
-                        Icons.work_outline_rounded, 'Job Type', data.jobName),
-                  if (data.customerName.isNotEmpty)
-                    _CardRow(Icons.person_outline_rounded, 'Customer',
-                        data.customerName),
-                  // Port row
-                  _CardRow(
-                    Icons.location_on_outlined,
-                    'Port',
-                    data.sPort.isNotEmpty ? data.sPort : data.oPort,
-                  ),
-                  // the loading vessel's name (Java `Loadingvesselname`, the web's "Load Vessel");
-                  // `Vessel` is only its type (CONTAINER, ...), the web's "L Vessel Type"
-                  if (data.loadingvesselname.isNotEmpty || data.vessel.isNotEmpty)
-                    _CardRow(Icons.directions_boat_outlined, 'Loading Vessel',
-                        loadingVesselText(data)),
-                  if (data.offvesselname.isNotEmpty)
-                    _CardRow(Icons.directions_boat_outlined, 'Off Vessel',
-                        data.offvesselname),
-                  if (data.eta.isNotEmpty)
-                    _CardRow(Icons.access_time_rounded, 'ETA',
-                        _fmtDate(data.seta.isNotEmpty ? data.seta : data.eta)),
-                  if (data.etb.isNotEmpty)
-                    _CardRow(Icons.anchor_rounded, 'ETB',
-                        _fmtDate(data.setb.isNotEmpty ? data.setb : data.etb)),
-                  if (data.etd.isNotEmpty)
-                    _CardRow(Icons.directions_run_rounded, 'ETD',
-                        _fmtDate(data.setd.isNotEmpty ? data.setd : data.etd)),
-                  if (data.pkg.isNotEmpty && data.pkg != '/')
-                    _CardRow(Icons.inventory_2_outlined, 'Package', data.pkg),
-                  if (data.remarks.isNotEmpty)
-                    _CardRow(Icons.comment_outlined, 'Remarks', data.remarks),
-                ],
-              ),
-            ),
-
-            // ── Footer ───────────────────────────────────────────────
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: const BoxDecoration(
-                color: colour.kCardBg,
-                borderRadius:
-                    BorderRadius.vertical(bottom: Radius.circular(14)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.calendar_today_outlined,
-                      size: 12, color: AppTokens.planTextMuted),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Job Date: ${data.jobDate}',
-                    style: AppTypography.bodySmall(color: AppTokens.planTextMuted, fontWeight: FontWeight.w600),
-                  ),
-                  const Spacer(),
-                  const Icon(Icons.touch_app_rounded,
-                      size: 12, color: AppTokens.planTextMuted),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Long press to edit',
-                    style: AppTypography.bodySmall(color: AppTokens.planTextMuted),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _fmtDate(String raw) {
-    if (raw.isEmpty) return '';
-    try {
-      final dt = DateTime.parse(raw.replaceFirst(' ', 'T'));
-      return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}  ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-    } catch (_) {
-      return raw;
-    }
-  }
-}
-
-class _CardRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  const _CardRow(this.icon, this.label, this.value);
-
-  @override
-  Widget build(BuildContext context) {
-    if (value.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 13, color: colour.kHeaderGradEnd),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 90,
-            child: Text(
-              label,
-              style: AppTypography.bodySmall(color: AppTokens.planTextMuted, fontWeight: FontWeight.w600),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: AppTypography.bodyMedium(color: colour.kTextDark, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

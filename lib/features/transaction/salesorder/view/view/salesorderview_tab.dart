@@ -3,25 +3,18 @@ import 'package:maleva/core/theme/palette.dart';
 import 'package:flutter/material.dart';
 import 'package:maleva/core/di/injection.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:maleva/core/utils/app_globals.dart';
 import 'package:maleva/core/widgets/maleva_widget/maleva_grid.dart';
-import 'package:maleva/features/transaction/salesorder/view/data/salesorderview_repository.dart';
 import 'package:maleva/menu/menulist.dart';
 import 'package:maleva/core/colors/colors.dart' as colour;
-import '../../../../mastersearch/Customer.dart';
-import '../../../../mastersearch/Employee.dart';
-import '../../../../mastersearch/JobStatus.dart';
 import '../../add/view/salesorderadd_tab.dart';
+import 'sale_order_cards.dart';
+import 'sale_order_filter.dart';
 import '../bloc/salesorderview_bloc.dart';
 import '../bloc/salesorderview_event.dart';
 import '../bloc/salesorderview_state.dart';
-import 'package:maleva/core/models/shared/customer_model.dart';
-import 'package:maleva/core/models/shared/employee_model.dart';
 import 'package:maleva/features/transaction/salesorder/models/sale_order_master_model.dart';
-import 'package:maleva/features/operations/models/job_status_model.dart';
 import 'package:maleva/core/theme/tokens.dart';
 
 
@@ -84,10 +77,26 @@ class _SaleOrderViewBody extends StatelessWidget {
                 ? Center(
                     child: SpinKitFoldingCube(color: colour.brand, size: 35))
                 : LayoutBuilder(
-                    builder: (ctx, constraints) =>
-                        _TabletBody(state: state, isTablet: !_isMobile(constraints.maxWidth)),
+                    // phones: a card per job with a search (owner 2026-12-05); tablets keep the table
+                    builder: (ctx, constraints) => _isMobile(constraints.maxWidth)
+                        ? SaleOrderPhoneList(
+                            jobs: state.masterList,
+                            // the filters in use, each with x (tap the dates to change them)
+                            header: ActiveFilterChips(state: state, onOpen: () => showSaleOrderFilter(context)),
+                            onOpen: (j) => Navigator.of(context)
+                                .push(MaterialPageRoute(builder: (_) => SalesOrdersAdd(saleOrderId: j.Id))),
+                            onDo: (j) => context.read<SalesOrderViewBloc>().add(ShareDO(j.Id, j.BillNo)),
+                            onInvoice: (j) => context.read<SalesOrderViewBloc>().add(ViewInvoice(j.Id, j.BillNo)),
+                          )
+                        : _TabletBody(state: state, isTablet: true),
                   ),
-            floatingActionButton: _FilterFab(state: state),
+            // the filter, and a big New sale order under it (one tap to start a job)
+            floatingActionButton: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              _FilterFab(state: state),
+              const SizedBox(height: 12),
+              NewSaleOrderButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalesOrdersAdd()))),
+            ]),
           ),
         );
       },
@@ -516,7 +525,7 @@ class _TabletBody extends StatelessWidget {
     
     return MalevaGrid(
       isTablet: isTablet,
-      columns: const ['S.No', 'Status', 'Employee', 'L.Vessel', 'ETA', 'ETB', 'O.Vessel', 'OETA', 'OETB', 'Customer', 'Order No', 'DO', 'Invoice', 'Actions'],
+      columns: const ['S.No', 'Status', 'Handled By', 'Employee', 'L.Vessel', 'ETA', 'ETB', 'O.Vessel', 'OETA', 'OETB', 'Customer', 'Order No', 'DO', 'Invoice', 'Actions'],
       
       rows: state.masterList.asMap().entries.map((e) {
         final i = e.key;
@@ -551,6 +560,7 @@ class _TabletBody extends StatelessWidget {
             ),
             child: Text(item.JobStatus.toString().toUpperCase(), style: AppTypography.bodySmall(color: stripColor)),
           ),
+          Text(item.HandledByName),
           Text(item.EmployeeName.toString()),
           Text(item.Loadingvesselname.toString()),
           Text(item.SETA.toString()),
@@ -971,637 +981,18 @@ class _FilterFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FloatingActionButton(
+    return FloatingActionButton.small(
+      heroTag: 'sale-order-filter',
+      tooltip: 'Filter',
       onPressed: () => _open(context),
       backgroundColor: colour.brand,
       elevation: 6,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: const Icon(Icons.tune_rounded, color: Colors.white, size: 24),
+      child: const Icon(Icons.tune_rounded, color: Colors.white, size: 20),
     );
   }
 
-  void _open(BuildContext ctx) {
-    showModalBottomSheet(
-      context: ctx,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => BlocProvider.value(
-        value: BlocProvider.of<SalesOrderViewBloc>(ctx),
-        child: BlocBuilder<SalesOrderViewBloc, SalesOrderViewState>(
-          builder: (context, state) {
-            if (state is SalesOrderViewLoaded) {
-              return _FilterSheet(state: state);
-            }
-            return const SizedBox.shrink();
-          },
-        ),
-      ),
-    );
-  }
+  // the simple filter (sale_order_filter.dart, owner 2026-12-05)
+  void _open(BuildContext ctx) => showSaleOrderFilter(ctx);
 }
 
-class _FilterSheet extends StatefulWidget {
-  final SalesOrderViewLoaded state;
-  const _FilterSheet({required this.state});
-
-  @override
-  State<_FilterSheet> createState() => _FilterSheetState();
-}
-
-class _FilterSheetState extends State<_FilterSheet> {
-  late String _from;
-  late String _to;
-  late String _cls;
-  late String _etaVal;
-  late String _etaRadio;
-  late bool _chkETA;
-  late bool _chkPickup;
-  late bool _chkLEmp;
-
-  late final TextEditingController _jobNoCtrl;
-  late final TextEditingController _loadVesselCtrl;
-  late final TextEditingController _offVesselCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _from = widget.state.dtpFromDate;
-    _to = widget.state.dtpToDate;
-    _cls = widget.state.cls;
-    _etaVal = widget.state.etaVal;
-    _etaRadio = widget.state.etaRadioVal;
-    _chkETA = widget.state.checkBoxValueETA;
-    _chkPickup = widget.state.checkBoxValuePickUp;
-    _chkLEmp = widget.state.checkBoxValueLEmp;
-
-    _jobNoCtrl = TextEditingController(text: widget.state.txtJobNo);
-    _loadVesselCtrl =
-        TextEditingController(text: widget.state.txtLoadingVessel);
-    _offVesselCtrl = TextEditingController(text: widget.state.txtOffVessel);
-  }
-
-  @override
-  void dispose() {
-    _jobNoCtrl.dispose();
-    _loadVesselCtrl.dispose();
-    _offVesselCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bloc = context.read<SalesOrderViewBloc>();
-    final state = widget.state;
-    final screenW = MediaQuery.of(context).size.width;
-    final isTab = !_isMobile(screenW);
-
-    return LayoutBuilder(builder: (ctx, constraints) {
-      return Center(
-        child: Container(
-          width: isTab ? screenW * 0.55 : double.infinity,
-          constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.88),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: isTab
-                ? BorderRadius.circular(24)
-                : const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding:
-              EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            // Handle (mobile only)
-            if (!isTab)
-              Container(
-                margin: const EdgeInsets.only(top: 12),
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                    color: colour.border,
-                    borderRadius: BorderRadius.circular(2)),
-              ),
-            // Title bar
-            Container(
-              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                    colors: [colour.brand, colour.brandMid]),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(children: [
-                const Icon(Icons.tune_rounded, color: Colors.white, size: 18),
-                const SizedBox(width: 10),
-                Text('Filter Orders',
-                    style: AppTypography.bodyLarge(
-                        color: Colors.white, fontWeight: FontWeight.bold)),
-                if (isTab) ...[
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () => Navigator.of(context).pop(),
-                    child: const Icon(Icons.close_rounded,
-                        color: Colors.white70, size: 20),
-                  ),
-                ],
-              ]),
-            ),
-            // Scrollable body
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                child: isTab
-                    ? _tabGrid(context, bloc, state)
-                    : _mobileList(context, bloc, state),
-              ),
-            ),
-          ]),
-        ),
-      );
-    });
-  }
-
-  // ── Tablet 2-col grid ─────────────────────────────────
-  Widget _tabGrid(BuildContext context, SalesOrderViewBloc bloc,
-      SalesOrderViewLoaded state) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _lbl('Date Range'),
-      _dateRow(context),
-      const SizedBox(height: 12),
-      _twoCol(
-        left: _fieldCol(
-            'Customer',
-            _searchTile(
-                hint: 'Search customer...',
-                value: state.txtCustomer,
-                onSearch: () => _pickCustomer(context, bloc),
-                onClear: () => bloc.add(ViewCustomerCleared()))),
-        right: _fieldCol(
-            'Employee',
-            _searchTile(
-                hint: 'Search employee...',
-                value: state.txtEmployee,
-                enabled: !_chkLEmp,
-                onSearch: () => _pickEmployee(context, bloc),
-                onClear: () => bloc.add(ViewEmployeeCleared()))),
-      ),
-      const SizedBox(height: 12),
-      _twoCol(
-        left: _fieldCol(
-            'Status',
-            _searchTile(
-                hint: 'Select status...',
-                value: state.txtStatus,
-                onSearch: () => _pickStatus(context, bloc),
-                onClear: () => bloc.add(ViewStatusCleared()))),
-        right: _fieldCol(
-            'Job No',
-            _textTile(
-                hint: 'Job number',
-                controller: _jobNoCtrl,
-                onChanged: (v) =>
-                    bloc.add(ViewUpdateTextField('txtJobNo', v)))),
-      ),
-      const SizedBox(height: 12),
-      _twoCol(
-        left: _fieldCol(
-            'Loading Vessel',
-            _textTile(
-                hint: 'Loading vessel',
-                controller: _loadVesselCtrl,
-                onChanged: (v) =>
-                    bloc.add(ViewUpdateTextField('txtLoadingVessel', v)))),
-        right: _fieldCol(
-            'Off Vessel',
-            _textTile(
-                hint: 'Off vessel',
-                controller: _offVesselCtrl,
-                onChanged: (v) =>
-                    bloc.add(ViewUpdateTextField('txtOffVessel', v)))),
-      ),
-      const SizedBox(height: 12),
-      _twoCol(
-        left: _fieldCol(
-            'Clearance',
-            _chips(
-                items: const ['All', 'With', 'Without'],
-                vals: const ['3', '1', '2'],
-                cur: _cls,
-                onTap: (v) => setState(() => _cls = v))),
-        right: _fieldCol(
-            'ETA Filter',
-            _chips(
-                items: const ['OETA', 'LETA', 'All', 'None'],
-                vals: const ['1', '2', '3', '0'],
-                cur: _etaVal,
-                onTap: (v) => setState(() {
-                      _etaVal = v;
-                      _chkETA = v != '0';
-                      _etaRadio = v == '0' ? 'O' : v;
-                    }))),
-      ),
-      const SizedBox(height: 12),
-      _lbl('Options'),
-      _checkboxRow(bloc),
-      const SizedBox(height: 20),
-      _buttons(context, bloc),
-      const SizedBox(height: 20),
-    ]);
-  }
-
-  // ── Mobile single-col ─────────────────────────────────
-  Widget _mobileList(BuildContext context, SalesOrderViewBloc bloc,
-      SalesOrderViewLoaded state) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _lbl('Date Range'),
-      _dateRow(context),
-      const SizedBox(height: 12),
-      _lbl('Customer'),
-      _searchTile(
-          hint: 'Search customer...',
-          value: state.txtCustomer,
-          onSearch: () => _pickCustomer(context, bloc),
-          onClear: () => bloc.add(ViewCustomerCleared())),
-      const SizedBox(height: 12),
-      _lbl('Employee'),
-      _searchTile(
-          hint: 'Search employee...',
-          value: state.txtEmployee,
-          enabled: !_chkLEmp,
-          onSearch: () => _pickEmployee(context, bloc),
-          onClear: () => bloc.add(ViewEmployeeCleared())),
-      const SizedBox(height: 12),
-      _lbl('Status'),
-      _searchTile(
-          hint: 'Select status...',
-          value: state.txtStatus,
-          onSearch: () => _pickStatus(context, bloc),
-          onClear: () => bloc.add(ViewStatusCleared())),
-      const SizedBox(height: 12),
-      _lbl('Job No'),
-      _textTile(
-          hint: 'Job number',
-          controller: _jobNoCtrl,
-          onChanged: (v) => bloc.add(ViewUpdateTextField('txtJobNo', v))),
-      const SizedBox(height: 8),
-      Row(children: [
-        Expanded(
-            child: _textTile(
-                hint: 'Loading vessel',
-                controller: _loadVesselCtrl,
-                onChanged: (v) =>
-                    bloc.add(ViewUpdateTextField('txtLoadingVessel', v)))),
-        const SizedBox(width: 8),
-        Expanded(
-            child: _textTile(
-                hint: 'Off vessel',
-                controller: _offVesselCtrl,
-                onChanged: (v) =>
-                    bloc.add(ViewUpdateTextField('txtOffVessel', v)))),
-      ]),
-      const SizedBox(height: 12),
-      _lbl('Options'),
-      _checkboxRow(bloc),
-      const SizedBox(height: 12),
-      _lbl('Clearance'),
-      _chips(
-          items: const ['All', 'With', 'Without'],
-          vals: const ['3', '1', '2'],
-          cur: _cls,
-          onTap: (v) => setState(() => _cls = v)),
-      const SizedBox(height: 12),
-      _lbl('ETA Filter'),
-      _chips(
-          items: const ['OETA', 'LETA', 'All', 'None'],
-          vals: const ['1', '2', '3', '0'],
-          cur: _etaVal,
-          onTap: (v) => setState(() {
-                _etaVal = v;
-                _chkETA = v != '0';
-                _etaRadio = v == '0' ? 'O' : v;
-              })),
-      const SizedBox(height: 20),
-      _buttons(context, bloc),
-      const SizedBox(height: 20),
-    ]);
-  }
-
-  // ── Search actions ────────────────────────────────────
-  Future<void> _pickCustomer(
-      BuildContext context, SalesOrderViewBloc bloc) async {
-    final r = await Navigator.push(
-        context,
-        MaterialPageRoute(
-            builder: (_) => const Customer(Searchby: 1, SearchId: 0)));
-    if (r != null) {
-      AppGlobals.SelectCustomerList = r;
-    }
-    if (r != null) {
-      bloc.add(ViewCustomerSelected(AppGlobals.SelectCustomerList.AccountName,
-          AppGlobals.SelectCustomerList.Id));
-      AppGlobals.SelectCustomerList = CustomerModel.Empty();
-    }
-  }
-
-  Future<void> _pickEmployee(
-      BuildContext context, SalesOrderViewBloc bloc) async {
-    AppGlobals.EmployeeList = await sl<SalesOrderViewRepository>().selectEmployee('sales', 'admin');
-    if (!context.mounted) return;
-    final r = await Navigator.push(
-        context,
-        MaterialPageRoute(
-            builder: (_) => const Employee(Searchby: 1, SearchId: 0)));
-    if (r != null) {
-      AppGlobals.SelectEmployeeList = r;
-    }
-    if (r != null) {
-      bloc.add(ViewEmployeeSelected(AppGlobals.SelectEmployeeList.AccountName,
-          AppGlobals.SelectEmployeeList.Id));
-      AppGlobals.SelectEmployeeList = EmployeeModel.Empty();
-    }
-  }
-
-  Future<void> _pickStatus(
-      BuildContext context, SalesOrderViewBloc bloc) async {
-    final r = await Navigator.push(
-        context,
-        MaterialPageRoute(
-            builder: (_) => const JobStatus(Searchby: 1, SearchId: 0)));
-    if (r != null) {
-      AppGlobals.SelectJobStatusList = r;
-    }
-    if (r != null) {
-      bloc.add(ViewStatusSelected(AppGlobals.SelectJobStatusList.Name,
-          AppGlobals.SelectJobStatusList.Id));
-      AppGlobals.SelectJobStatusList = JobStatusModel.Empty();
-    }
-  }
-
-  // ── Layout helpers ────────────────────────────────────
-  Widget _twoCol({required Widget left, required Widget right}) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: left),
-          const SizedBox(width: 12),
-          Expanded(child: right),
-        ],
-      );
-
-  Widget _fieldCol(String label, Widget child) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [_lbl(label), child],
-      );
-
-  Widget _dateRow(BuildContext context) => Row(children: [
-        Expanded(
-            child: _dateTile(
-          DateFormat('dd-MM-yyyy').format(DateTime.parse(_from)),
-          () async {
-            final p = await _pickDate(context);
-            if (p != null) {
-              setState(() => _from = DateFormat('yyyy-MM-dd').format(p));
-            }
-          },
-        )),
-        const SizedBox(width: 10),
-        Expanded(
-            child: _dateTile(
-          DateFormat('dd-MM-yyyy').format(DateTime.parse(_to)),
-          () async {
-            final p = await _pickDate(context);
-            if (p != null) {
-              setState(() => _to = DateFormat('yyyy-MM-dd').format(p));
-            }
-          },
-        )),
-      ]);
-
-  Widget _checkboxRow(SalesOrderViewBloc bloc) => Row(children: [
-        _chkChip('PickUp', _chkPickup, (v) {
-          setState(() => _chkPickup = v);
-          bloc.add(ViewUpdateCheckbox('checkBoxValuePickUp', v));
-        }),
-        const SizedBox(width: 8),
-        _chkChip('L.Employee', _chkLEmp, (v) {
-          setState(() => _chkLEmp = v);
-          bloc.add(ViewUpdateCheckbox('checkBoxValueLEmp', v));
-        }),
-      ]);
-
-  Widget _buttons(BuildContext context, SalesOrderViewBloc bloc) =>
-      Row(children: [
-        Expanded(
-          flex: 2,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: colour.brand,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-              elevation: 3,
-              shadowColor: colour.brandGlow,
-            ),
-            onPressed: () {
-              bloc
-                ..add(ViewUpdateFromDate(_from))
-                ..add(ViewUpdateToDate(_to))
-                ..add(ViewUpdateCls(_cls))
-                ..add(ViewUpdateRadio(_etaVal, _etaRadio, _chkETA))
-                ..add(LoadSalesOrderView());
-              Navigator.of(context).pop();
-            },
-            child: Text('View Results',
-                style: AppTypography.bodyLarge(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              side: const BorderSide(color: colour.border),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-            ),
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text('Close',
-                style: AppTypography.bodyLarge(
-                    color: colour.brand, fontWeight: FontWeight.bold)),
-          ),
-        ),
-      ]);
-
-  // ── Small widget factories ────────────────────────────
-  Widget _lbl(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(t, style: AppTypography.bodySmall(color: colour.textSub)),
-      );
-
-  Widget _dateTile(String date, VoidCallback onTap) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: colour.brandLight,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colour.border),
-          ),
-          child: Row(children: [
-            const Icon(Icons.calendar_today_rounded,
-                color: colour.brand, size: 15),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(date,
-                  style: AppTypography.bodyLarge(color: colour.brandDark)),
-            ),
-          ]),
-        ),
-      );
-
-  Widget _searchTile({
-    required String hint,
-    required String value,
-    bool enabled = true,
-    required VoidCallback onSearch,
-    required VoidCallback onClear,
-  }) =>
-      Container(
-        height: 44,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-              color: enabled
-                  ? colour.border
-                  : colour.border.withValues(alpha: 0.3)),
-          color: enabled ? Colors.white : colour.surface,
-        ),
-        child: Row(children: [
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              value.isEmpty ? hint : value,
-              style: AppTypography.bodyLarge(
-                  color: value.isEmpty
-                      ? colour.textSub.withValues(alpha: 0.45)
-                      : colour.textMain),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          GestureDetector(
-            onTap: enabled ? (value.isEmpty ? onSearch : onClear) : null,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Icon(
-                value.isEmpty ? Icons.search_rounded : Icons.close_rounded,
-                color: enabled
-                    ? colour.brand
-                    : colour.textSub.withValues(alpha: 0.25),
-                size: 20,
-              ),
-            ),
-          ),
-        ]),
-      );
-
-  Widget _textTile({
-    required String hint,
-    required TextEditingController controller,
-    required ValueChanged<String> onChanged,
-  }) =>
-      TextField(
-        controller: controller,
-        onChanged: onChanged,
-        textCapitalization: TextCapitalization.characters,
-        style: AppTypography.bodyLarge(color: colour.textMain),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: AppTypography.bodyLarge(
-              color: colour.textSub.withValues(alpha: 0.45)),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          filled: true,
-          fillColor: Colors.white,
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: colour.border),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: colour.brand, width: 1.5),
-          ),
-        ),
-      );
-
-  Widget _chkChip(String lbl, bool checked, ValueChanged<bool> cb) =>
-      GestureDetector(
-        onTap: () => cb(!checked),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: checked ? colour.brand : Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: checked ? colour.brand : colour.border),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(
-              checked
-                  ? Icons.check_circle_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              color: checked ? Colors.white : colour.textSub,
-              size: 16,
-            ),
-            const SizedBox(width: 6),
-            Text(lbl,
-                style: AppTypography.bodySmall(
-                    color: checked ? Colors.white : colour.textSub)),
-          ]),
-        ),
-      );
-
-  Widget _chips({
-    required List<String> items,
-    required List<String> vals,
-    required String cur,
-    required ValueChanged<String> onTap,
-  }) =>
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        ...List.generate(items.length, (i) {
-          final active = cur == vals[i];
-          return GestureDetector(
-            onTap: () => onTap(vals[i]),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-              decoration: BoxDecoration(
-                color: active ? colour.brand : Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border:
-                    Border.all(color: active ? colour.brand : colour.border),
-              ),
-              child: Text(items[i],
-                  style: AppTypography.bodySmall(
-                      color: active ? Colors.white : colour.textSub)),
-            ),
-          );
-        })
-      ]);
-
-  Future<DateTime?> _pickDate(BuildContext ctx) => showDatePicker(
-        context: ctx,
-        initialDate: DateTime.now(),
-        firstDate: DateTime(1900),
-        lastDate: DateTime(2050),
-        builder: (ctx, child) => Theme(
-          data: Theme.of(ctx).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: colour.brand,
-              onPrimary: Colors.white,
-              onSurface: colour.textMain,
-            ),
-          ),
-          child: child!,
-        ),
-      );
-}

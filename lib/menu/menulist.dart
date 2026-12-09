@@ -1,9 +1,15 @@
+import 'package:maleva/features/job_handling/cs_workload_page.dart' show csWorkloadPath;
+import 'package:maleva/features/job_handling/job_handling_models.dart' show canOpenCsWorkload;
+import 'package:maleva/core/warehouse_stock/warehouse_stock_api.dart' show canOpenWarehouseStock;
+import 'package:maleva/features/warehouse_stock/warehouse_stock_page.dart' show warehouseStockPath;
 import 'package:maleva/core/theme/app_typography.dart';
 import 'package:maleva/core/colors/colors.dart' as colour;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:maleva/core/utils/app_globals.dart';
+import 'package:maleva/core/utils/app_preferences.dart';
 import 'package:maleva/features/forwarding_requests/view/forwarding_requests_page.dart';
+import 'package:maleva/features/purchase_requests/push_route.dart';
 import 'package:maleva/features/operations/forwarding/bloc/forwarding_event.dart';
 import 'package:maleva/features/transaction/viewsaleorder/view/viewsaleorder_tab.dart';
 import '../core/di/injection.dart';
@@ -39,6 +45,7 @@ import '../features/planning/plans/view/plans_page.dart';
 import '../features/transaction/prealertview/view/prealertview_tab.dart';
 import '../features/transaction/salesorder/view/view/salesorderview_tab.dart';
 import '../features/dashboard/common_tabs/vesselplanningweb/view/vesselplanningweb_tab.dart';
+import 'menu_label.dart';
 import '../features/transport/fuelentry/add/bloc/fuelentry_bloc.dart';
 import '../features/transport/fuelentry/add/bloc/fuelentry_event.dart';
 import '../features/transport/fuelentry/add/view/fuelentry_tab.dart';
@@ -48,6 +55,11 @@ import '../features/transport/licenseupdate/view/licenseupdate_tab.dart';
 import '../features/transport/maintenance/view/maintenance_tab.dart';
 import '../features/rti/list/view/rti_list_page.dart';
 import '../features/troubleshoot/view/troubleshoot_sheet.dart';
+import 'package:go_router/go_router.dart';
+import 'package:maleva/core/session/work_jobs.dart';
+import '../features/dashboard/forwarding_agent_dashboard/push_route.dart' show rtiActivitiesPath;
+import '../features/forwarding_agent/release_nos/release_nos_tab.dart' show releaseNosPath;
+import '../features/dashboard/work_tabs/work_tabs.dart' show rtiActivitiesInMenu;
 import 'package:maleva/core/models/shared/menu_master_model.dart';
 import 'package:maleva/core/utils/auth_helper.dart';
 import '../features/ir_report/presentation/ir_report_routes.dart';
@@ -91,10 +103,10 @@ class _MenulistState extends State<Menulist>
     if (e.FormText.trim().isEmpty) return false;
 
     if (_query.isEmpty) return true;
-    return e.FormText.toLowerCase().contains(_query) ||
+    return menuLabel(e.FormText).toLowerCase().contains(_query) ||
         AppGlobals.objMenuMaster
             .where((c) => c.ParentId == e.Id)
-            .any((c) => c.FormText.toLowerCase().contains(_query));
+            .any((c) => menuLabel(c.FormText).toLowerCase().contains(_query));
   }).toList();
 
 
@@ -312,8 +324,61 @@ class _MenulistState extends State<Menulist>
             ),
           ),
         ),
+        if (rtiActivitiesInMenu(WorkJobs.current())) _buildRtiActivitiesTile(),
+        if (rtiActivitiesInMenu(WorkJobs.current()))
+          _buildRtiActivitiesTile(title: 'Release no', path: releaseNosPath, icon: Icons.confirmation_number_outlined),
+        // Purchase requests (owner 2026-11-12): every employee asks before buying. Drivers are not employees.
+        if (AppPreferences.getDriverLogin() != 1)
+          _buildRtiActivitiesTile(title: 'Purchase Requests', path: purchaseRequestsPath, icon: Icons.shopping_cart_outlined),
+        // CS Workload (change js4-cs-workload): Super Admin, Admin and Customer Service, as the web menu
+        if (AppPreferences.getDriverLogin() != 1 && canOpenCsWorkload(AppPreferences.getRoleId()))
+          _buildRtiActivitiesTile(title: 'CS Workload', path: csWorkloadPath, icon: Icons.groups_2_outlined),
+        // Warehouse Stock In (change ws1-warehouse-stock-in): the roles the server allows, never a driver
+        if (canOpenWarehouseStock(roleId: AppPreferences.getRoleId(), isDriver: AppPreferences.getDriverLogin() == 1))
+          _buildRtiActivitiesTile(title: 'Warehouse Stock In', path: warehouseStockPath, icon: Icons.add_a_photo_outlined),
         _buildTroubleshootTile(),
       ],
+    );
+  }
+
+  /// RTI Activities for a person with the forwarding agent extra job whose dashboard has no such tab
+  /// (owner, 2026-11-02). Opens the same page as the RTI stop notices; the server shows only their own stops.
+  Widget _buildRtiActivitiesTile({String title = 'RTI Activities', String path = rtiActivitiesPath, IconData icon = Icons.local_shipping_outlined}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+      child: GestureDetector(
+        onTap: () {
+          final router = GoRouter.of(context);
+          Navigator.of(context).pop();
+          router.push(path);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEAF2FF),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFCFE0FF)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36, height: 36,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD9E7FF),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, size: 18, color: const Color(0xFF1D4ED8)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(title, style: AppTypography.bodyLarge(color: const Color(0xFF1E3A8A))),
+              ),
+              Icon(Icons.arrow_forward_ios_rounded,
+                  size: 12, color: const Color(0xFF1D4ED8).withValues(alpha: 0.5)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -402,7 +467,7 @@ class _MenuTileState extends State<_MenuTile>
 
     if (widget.searchQuery.isNotEmpty && _hasChildren) {
       final hit = _children
-          .any((c) => c.FormText.toLowerCase().contains(widget.searchQuery));
+          .any((c) => menuLabel(c.FormText).toLowerCase().contains(widget.searchQuery));
       if (hit) {
         _expanded = true;
         _expandCtrl.value = 1.0;
@@ -457,7 +522,7 @@ class _MenuTileState extends State<_MenuTile>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.entry.FormText,
+                      menuLabel(widget.entry.FormText),
                       style: AppTypography.bodyLarge(color: colour.cText),
                     ),
                     if (meta.isNotEmpty) ...[
@@ -483,7 +548,7 @@ class _MenuTileState extends State<_MenuTile>
               ),
               Expanded(
                 child: Text(
-                  widget.entry.FormText,
+                  menuLabel(widget.entry.FormText),
                   style: AppTypography.bodySmall(color: const Color(0xFF505578)),
                 ),
               ),
@@ -523,7 +588,7 @@ class _MenuTileState extends State<_MenuTile>
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    widget.entry.FormText,
+                    menuLabel(widget.entry.FormText),
                     style: AppTypography.bodyLarge(color: colour.cBlue),
                   ),
                 ),

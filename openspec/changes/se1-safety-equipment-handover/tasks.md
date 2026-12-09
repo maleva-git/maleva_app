@@ -1,0 +1,4 @@
+- [x] 1 API + models, DI
+- [x] 2 Safety tab, form, sent form view
+- [x] 3 Test test/features/safety/safety_text_test.dart; flutter analyze clean
+- [ ] 4 Owner: device test (camera, 13 photos upload) after backend + SQL se1-01

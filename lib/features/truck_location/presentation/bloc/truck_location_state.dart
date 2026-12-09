@@ -10,7 +10,6 @@ class TruckLocationState extends Equatable {
     this.filterKey,
     this.search = '',
     this.sort = TruckLocationSort.shared,
-    this.showDone = false,
     this.saving = false,
     this.savingOrder = false,
     this.errorMessage,
@@ -26,9 +25,9 @@ class TruckLocationState extends Equatable {
   /// cellKey -> the text on screen. Present only for cells the user touched.
   final Map<String, String> edits;
 
-  /// truckRefId -> the unsaved Done tick. Present only when it differs from
-  /// what was loaded... or was put back to it (then pruned on toggle).
-  final Map<int, bool> doneEdits;
+  /// cellKey -> the unsaved per-day Done tick. Present only when it differs
+  /// from what was loaded (a tick put back is removed on toggle).
+  final Map<String, bool> doneEdits;
 
   /// yyyy-MM-dd of the DAY tab's selected day.
   final String selectedDay;
@@ -38,7 +37,6 @@ class TruckLocationState extends Equatable {
 
   final String search;
   final TruckLocationSort sort;
-  final bool showDone;
   final bool saving;
   final bool savingOrder;
 
@@ -58,32 +56,44 @@ class TruckLocationState extends Equatable {
   List<TruckLocationCellChange> get pendingCells =>
       rules.changedCells(rows, days, edits);
 
-  /// Done ticks that differ from what is saved.
-  List<TruckLocationDoneTick> get pendingTicks => [
+  /// Per-day Done ticks that differ from what is saved.
+  List<TruckLocationDayDoneTick> get pendingTicks => [
         for (final row in rows)
-          if (doneEdits.containsKey(row.truckRefId) &&
-              doneEdits[row.truckRefId] != row.done)
-            TruckLocationDoneTick(
-              truckRefId: row.truckRefId,
-              done: doneEdits[row.truckRefId]!,
-            ),
+          for (var dayIndex = 0; dayIndex < days.length; dayIndex++)
+            if (doneEdits[rules.cellKey(row.truckRefId, days[dayIndex])]
+                case final ticked?)
+              if (ticked != row.doneOn(dayIndex))
+                TruckLocationDayDoneTick(
+                  truckRefId: row.truckRefId,
+                  planDate: days[dayIndex],
+                  done: ticked,
+                ),
       ];
 
   int get unsavedCount => pendingCells.length + pendingTicks.length;
 
   bool get hasUnsaved => unsavedCount > 0;
 
-  /// Done as shown: the unsaved tick over the loaded one.
-  bool effectiveDone(TruckLocationRow row) =>
-      doneEdits[row.truckRefId] ?? row.done;
+  /// Done on one day, as shown: assigned in Planning, or the cell's own tick
+  /// as it will be after Save All ( the web's `isDoneOn`).
+  bool isDoneOn(TruckLocationRow row, int dayIndex) {
+    if (row.plannedOn(dayIndex)) return true;
+    if (dayIndex < 0 || dayIndex >= days.length) return false;
+    return doneEdits[rules.cellKey(row.truckRefId, days[dayIndex])] ??
+        row.doneOn(dayIndex);
+  }
 
-  int get doneCount => rows.where(effectiveDone).length;
+  /// Done on the selected day.
+
+  int get doneCount =>
+      rows.where((row) => isDoneOn(row, selectedDayIndex)).length;
 
   /// Whether this cell holds an unsaved change (the amber border).
   bool isCellDirty(TruckLocationRow row, int dayIndex, String planDate) {
     final edited = edits[rules.cellKey(row.truckRefId, planDate)];
     if (edited == null) return false;
-    final saved = dayIndex < row.locations.length ? row.locations[dayIndex] : '';
+    final saved =
+        dayIndex < row.locations.length ? row.locations[dayIndex] : '';
     return edited.trim() != saved.trim();
   }
 
@@ -106,49 +116,54 @@ class TruckLocationState extends Equatable {
         row.truckNumber.toLowerCase().contains(needle);
   }
 
-  /// The DAY tab's list: done rows out (unless shown), then chip filter,
-  /// search and sort.
+  /// The DAY tab's list: chip filter, search and sort, then the trucks done
+  /// on the selected day on top. No truck is ever hidden for being done.
   List<TruckLocationRow> get visibleDayRows {
     final dayIndex = selectedDayIndex;
     if (dayIndex < 0) return const [];
 
     var visible = rows
-        .where((row) => showDone || !effectiveDone(row))
         .where(_matchesSearch)
         .where((row) =>
             filterKey == null ||
-            rules.matchesLocation(row, dayIndex, selectedDay, edits, filterKey!))
+            rules.matchesLocation(
+                row, dayIndex, selectedDay, edits, filterKey!))
         .toList();
 
     switch (sort) {
       case TruckLocationSort.shared:
         break; // rows already carry the shared order
       case TruckLocationSort.byLocation:
-        final ordered = rules.orderByLocation(visible, dayIndex, selectedDay, edits);
+        final ordered =
+            rules.orderByLocation(visible, dayIndex, selectedDay, edits);
         visible = rules.applyOrder(visible, ordered);
       case TruckLocationSort.byTruck:
         visible.sort((a, b) =>
             a.truckName.toLowerCase().compareTo(b.truckName.toLowerCase()));
     }
-    return visible;
+    // Done on the SAVED tick (or Planning) only, so a card does not jump the
+    // moment it is ticked; it moves after Save All, as on the web.
+    bool savedDone(TruckLocationRow row) =>
+        row.plannedOn(dayIndex) || row.doneOn(dayIndex);
+    return [
+      ...visible.where(savedDone),
+      ...visible.where((row) => !savedDone(row)),
+    ];
   }
 
-  /// The WEEK tab's list: done rows out (unless shown) and search only.
-  List<TruckLocationRow> get visibleWeekRows => rows
-      .where((row) => showDone || !effectiveDone(row))
-      .where(_matchesSearch)
-      .toList();
+  /// The WEEK tab's list: search only.
+  List<TruckLocationRow> get visibleWeekRows =>
+      rows.where(_matchesSearch).toList();
 
   TruckLocationState copyWith({
     TruckLocationStatus? status,
     TruckLocationWeek? week,
     Map<String, String>? edits,
-    Map<int, bool>? doneEdits,
+    Map<String, bool>? doneEdits,
     String? selectedDay,
     ValueGetter<String?>? filterKey,
     String? search,
     TruckLocationSort? sort,
-    bool? showDone,
     bool? saving,
     bool? savingOrder,
     ValueGetter<String?>? errorMessage,
@@ -163,7 +178,6 @@ class TruckLocationState extends Equatable {
       filterKey: filterKey != null ? filterKey() : this.filterKey,
       search: search ?? this.search,
       sort: sort ?? this.sort,
-      showDone: showDone ?? this.showDone,
       saving: saving ?? this.saving,
       savingOrder: savingOrder ?? this.savingOrder,
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
@@ -173,7 +187,17 @@ class TruckLocationState extends Equatable {
 
   @override
   List<Object?> get props => [
-        status, week, edits, doneEdits, selectedDay, filterKey, search,
-        sort, showDone, saving, savingOrder, errorMessage, message,
+        status,
+        week,
+        edits,
+        doneEdits,
+        selectedDay,
+        filterKey,
+        search,
+        sort,
+        saving,
+        savingOrder,
+        errorMessage,
+        message,
       ];
 }

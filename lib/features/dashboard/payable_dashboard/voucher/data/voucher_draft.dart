@@ -104,7 +104,7 @@ class VoucherDraft {
 
   double get total => _r2(filledLines.fold(0.0, (s, l) => s + l.amount));
 
-  /// The web's checks in order: expense head, payment by, at least one line, every line an account and an amount ≥ 0.
+  /// The web's checks in order: expense head, payment by, at least one line, every line an account; the total 0 or more.
   List<String> problems() {
     final p = <String>[];
     if (head.trim().isEmpty) p.add('Choose the expense head');
@@ -113,8 +113,9 @@ class VoucherDraft {
     if (filled.isEmpty) p.add('Add at least one line');
     for (var i = 0; i < filled.length; i++) {
       if (filled[i].account == null) p.add('Line ${i + 1}: choose the account');
-      if (filled[i].amount < 0) p.add('Line ${i + 1}: the amount cannot be below zero');
     }
+    // A line may be minus (a discount line); the voucher total may not.
+    if ((total * 100).round() < 0) p.add('The total cannot be below 0 - the discount is more than the items');
     if (bankCharges < 0) p.add('Bank charges cannot be below zero');
     return p;
   }

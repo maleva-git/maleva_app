@@ -1,3 +1,5 @@
+import 'package:maleva/core/charges_check/charges_hint_api.dart';
+import 'package:maleva/core/models/shared/sale_edit_detail_model.dart';
 import 'package:maleva/core/vessel_master/vessel_master_models.dart';
 
 abstract class SalesOrderAddEvent {}
@@ -11,7 +13,8 @@ class StartupSalesOrderAdd extends SalesOrderAddEvent {
   StartupSalesOrderAdd({this.saleOrderId = 0, this.saleOrderNo = 0, this.enquiry});
 }
 
-class SaveSalesOrderEvent extends SalesOrderAddEvent {}
+/// [seaFreight]: the sea freight card's values for a sea freight job (null = not sent, the server keeps what is stored).
+class SaveSalesOrderEvent extends SalesOrderAddEvent { final Map<String, dynamic>? seaFreight; SaveSalesOrderEvent({this.seaFreight}); }
 class UpdateTextField extends SalesOrderAddEvent { final String field; final String value; UpdateTextField(this.field, this.value); }
 class UpdateDropdown extends SalesOrderAddEvent { final String field; final String? value; UpdateDropdown(this.field, this.value); }
 class UpdateCheckbox extends SalesOrderAddEvent { final String field; final bool value; UpdateCheckbox(this.field, this.value); }
@@ -64,6 +67,41 @@ class RemoveProduct extends SalesOrderAddEvent { final int index; RemoveProduct(
 class PrepareProductEdit extends SalesOrderAddEvent { final int index; PrepareProductEdit(this.index); }
 class ProductSelected extends SalesOrderAddEvent { final String name; final String code; final int id; ProductSelected(this.name, this.code, this.id); }
 class ClearProduct extends SalesOrderAddEvent {}
+
+/// The item sheet's Save (change sale-order-review-before-save): one line added ([index] null) or replaced, priced
+/// the same way as the old dialog (qty × rate, plus GST % when given).
+class SaveProductLine extends SalesOrderAddEvent {
+  final int? index;
+  final int productId;
+  final String code;
+  final String name;
+  final double qty;
+  final double rate;
+  final double gst;
+  SaveProductLine({this.index, required this.productId, required this.code, required this.name, required this.qty,
+      required this.rate, required this.gst});
+}
+
+/// The item card showed the customer's rates for a charge (kept for the rate log sent after the save).
+class RatesShown extends SalesOrderAddEvent {
+  final ItemRates rates;
+  RatesShown(this.rates);
+}
+
+/// A rate chip was tapped: 1-3 = which suggestion, 4 = the quoted price.
+class RateChosen extends SalesOrderAddEvent {
+  final int itemId;
+  final int choice;
+  RateChosen(this.itemId, this.choice);
+}
+
+/// Undo of a removed line: puts it back at [index].
+class RestoreProduct extends SalesOrderAddEvent {
+  final int index;
+  final SaleEditDetailModel line;
+  final int productId;
+  RestoreProduct(this.index, this.line, this.productId);
+}
 class KeyPress extends SalesOrderAddEvent { final String key; final String activeField; KeyPress(this.key, this.activeField); }
 
 class AddPickUpAddress extends SalesOrderAddEvent {}
@@ -78,5 +116,24 @@ class ToggleFW1 extends SalesOrderAddEvent {}
 class ToggleFW2 extends SalesOrderAddEvent {}
 class ToggleFW3 extends SalesOrderAddEvent {}
 class BillTypeChanged extends SalesOrderAddEvent { final String value; BillTypeChanged(this.value); }
+/// Berth or Boat on one side: [off] false = loading vessel, true = off vessel; [value] 'BERTH', 'BOAT' or '' (cleared).
+class BerthOrBoatSelected extends SalesOrderAddEvent { final bool off; final String value; BerthOrBoatSelected({required this.off, required this.value}); }
+/// Whose boat on one side: 'MALEVA', 'AGENT' or '' (cleared).
+// TR fill from the quotation (change qp1-tr-fill).
+/// Asks the quotation for the TR job on the screen (sent by the bloc itself when the job's customer,
+/// route, quantity, truck size, weight or bill type changes).
+class TrQuoteAsk extends SalesOrderAddEvent {}
+/// Undo on the note: puts back what the fill changed.
+class TrQuoteUndo extends SalesOrderAddEvent {}
+/// "Use" on the note: sets the quoted rate and trucks on the transport line (or adds it).
+/// With [rate]: the rate the last jobs were billed instead of the quoted one.
+class TrQuoteUse extends SalesOrderAddEvent { final double? rate; TrQuoteUse([this.rate]); }
+/// One of the route's other quoted lines (seal, pass paper ...), added on a tap.
+class TrQuoteAddExtra extends SalesOrderAddEvent { final int itemId; final double rate; final String name; TrQuoteAddExtra(this.itemId, this.rate, this.name); }
+
+/// The Clearance Date was picked ('yyyy-MM-dd') or cleared ('').
+class ClearanceDateSelected extends SalesOrderAddEvent { final String value; ClearanceDateSelected(this.value); }
+class VesselStatusSelected extends SalesOrderAddEvent { final bool off; final String value; VesselStatusSelected({required this.off, required this.value}); }
+class BoatNameSelected extends SalesOrderAddEvent { final bool off; final String value; BoatNameSelected({required this.off, required this.value}); }
 
 // ════════════════════════════════════════════════════

@@ -34,7 +34,7 @@ import 'package:maleva/core/models/shared/r_t_i_details_view_model.dart';
 class AppGlobals {
   AppGlobals._();
 
-  static String appversion="1.1.20+158";
+  static String appversion="1.1.27+173";
   static bool homepagecall = false;
   static AssetImage logo = const AssetImage('assets/company/logo.png');
   static AssetImage splashlogo = const AssetImage('assets/company/roundlogo.png');
@@ -397,6 +397,12 @@ class AppGlobals {
   static const String rtiAlarmChannelName = "Morning truck alarm";
   static const String rtiAlarmChannelDescription = "06:00 alarm: the trucks coming to your stops today";
   static const String rtiAlarmSound = "rti_alarm";
+  // The vessel berth alarm (push type VESSEL_BERTH_ALARM, owner 2026-11-24): 30 minutes before a vessel's ETB the
+  // officers, CS, leaders and Super Admins ring with the same tone, on their own channel. Same id as
+  // BERTH_ALARM_ANDROID_CHANNEL in the backend's GoogleFcmClient.
+  static const String berthAlarmChannelId = "com.kassapos.maleva.berth.alarm";
+  static const String berthAlarmChannelName = "Vessel berthing alarm";
+  static const String berthAlarmChannelDescription = "Rings 30 minutes before a vessel berths (ETB) for your jobs or port";
   static String mobiletoken="";
   static getDeviceToken() async {
 

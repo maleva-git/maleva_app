@@ -49,7 +49,9 @@ void main() {
   });
 
   SalesOrderAddBloc build() =>
-      SalesOrderAddBloc(_Context(), SalesOrderAddRepository(), saleOrders: saleOrders, vesselMasters: vessels);
+      SalesOrderAddBloc(_Context(), SalesOrderAddRepository(), saleOrders: saleOrders, vesselMasters: vessels,
+          // the jobs here are dated October 2026: today is set before them (past-date block)
+          clock: () => DateTime(2026, 10, 1));
 
   SalesOrderAddLoaded last(SalesOrderAddBloc bloc) => bloc.state as SalesOrderAddLoaded;
 

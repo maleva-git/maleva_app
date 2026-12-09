@@ -66,14 +66,22 @@ class TruckLocationFillDayPressed extends TruckLocationEvent {
   const TruckLocationFillDayPressed();
 }
 
+/// One cell's Done tick: this truck is finished for this day. A day the truck
+/// is assigned in Planning is Done and locked, so a tick there is ignored.
+
 class TruckLocationDoneToggled extends TruckLocationEvent {
-  const TruckLocationDoneToggled({required this.truckRefId, required this.done});
+  const TruckLocationDoneToggled({
+    required this.truckRefId,
+    required this.planDate,
+    required this.done,
+  });
 
   final int truckRefId;
+  final String planDate;
   final bool done;
 
   @override
-  List<Object?> get props => [truckRefId, done];
+  List<Object?> get props => [truckRefId, planDate, done];
 }
 
 /// The one save for cells and Done ticks.
@@ -119,8 +127,4 @@ class TruckLocationSortChanged extends TruckLocationEvent {
 
   @override
   List<Object?> get props => [sort];
-}
-
-class TruckLocationShowDoneToggled extends TruckLocationEvent {
-  const TruckLocationShowDoneToggled();
 }

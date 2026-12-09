@@ -44,11 +44,14 @@ class EmployeeApi {
   }
 
   /// The names of the ports assigned to [employeeId] (.NET GetEmployeeport):
-  /// the active assignments of `/api/employee-ports`, named from `/api/port-masters`.
+  /// the active assignments of `/api/employee-ports`, named from the company's ports
+  /// (`/api/port-masters/company/{id}`, every status, so an assignment to a port set inactive later still has its
+  /// name). Not `/api/port-masters`: that answers only the ports of company 0, so a company's ports had no name and
+  /// a boarding officer with ports read as "no ports" (owner 2026-11-19, boarding-vsl-officer-view).
   Future<List<String>> portNames(int employeeId) async {
     final assigned = JsonRead.listOfMaps(JavaResponse.data(
         (await _get('/api/employee-ports/company/$companyId/employee/$employeeId')).data));
-    final ports = JsonRead.listOfMaps((await _get('/api/port-masters')).data);
+    final ports = JsonRead.listOfMaps(portRows((await _get('/api/port-masters/company/$companyId')).data));
     final names = {for (final p in ports) JsonRead.integer(p['id']): JsonRead.string(p['portName'])};
     return [
       for (final a in assigned)

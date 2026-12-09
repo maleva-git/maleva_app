@@ -9,7 +9,6 @@ TruckLocationRow row({
   String truckName = 'JSD 4521',
   List<String>? locations,
   String lastKnownLocation = 'Yard',
-  bool done = false,
 }) =>
     TruckLocationRow(
       truckRefId: truckRefId,
@@ -19,7 +18,8 @@ TruckLocationRow row({
       truckStatus: 'ACTIVE',
       locations: locations ?? ['Port Klang', '', 'PTP', '', '', '', ''],
       lastKnownLocation: lastKnownLocation,
-      done: done,
+      doneDays: const [false, false, false, false, false, false, false],
+      plannedDays: const [false, false, false, false, false, false, false],
     );
 
 void main() {
@@ -77,7 +77,8 @@ void main() {
 
     test('falls back to the last known location on Sunday', () {
       expect(
-        hintFor(row(locations: ['', '', '', '', '', '', '']), 0, days, const {}),
+        hintFor(
+            row(locations: ['', '', '', '', '', '', '']), 0, days, const {}),
         'Yard',
       );
     });
@@ -100,8 +101,7 @@ void main() {
       expect(changedCells([row()], days, edits), [
         TruckLocationCellChange(
             truckRefId: 7, planDate: addDays(days[0], 1), location: 'Senai'),
-        TruckLocationCellChange(
-            truckRefId: 7, planDate: days[2], location: ''),
+        TruckLocationCellChange(truckRefId: 7, planDate: days[2], location: ''),
       ]);
     });
   });
@@ -109,10 +109,22 @@ void main() {
   group('location filter and order', () {
     final days = weekDays('2026-09-20');
     final rows = [
-      row(truckRefId: 1, truckName: 'B', locations: ['Singapore', '', '', '', '', '', '']),
-      row(truckRefId: 2, truckName: 'A', locations: ['kl', '', '', '', '', '', '']),
-      row(truckRefId: 3, truckName: 'C', locations: ['', '', '', '', '', '', '']),
-      row(truckRefId: 4, truckName: 'D', locations: [' KL ', '', '', '', '', '', '']),
+      row(
+          truckRefId: 1,
+          truckName: 'B',
+          locations: ['Singapore', '', '', '', '', '', '']),
+      row(
+          truckRefId: 2,
+          truckName: 'A',
+          locations: ['kl', '', '', '', '', '', '']),
+      row(
+          truckRefId: 3,
+          truckName: 'C',
+          locations: ['', '', '', '', '', '', '']),
+      row(
+          truckRefId: 4,
+          truckName: 'D',
+          locations: [' KL ', '', '', '', '', '', '']),
     ];
 
     test('groups one place whatever its case, with not-located last', () {

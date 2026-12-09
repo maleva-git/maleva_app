@@ -1,0 +1,7 @@
+- [x] 1. `CsBoardApi` (registered) + models on the Java fields (tolerant of missing v2 parts)
+- [x] 2. `cs_board_logic.dart`: sections / grouping, follow-ups, filters, view config, actions (no Billed), field list
+- [x] 3. `CsJobBoardPage`: tabs, search, Group by, filters, lane chips, sections, cards, to-do, save / remove view, New enquiry
+- [x] 4. `CsRowDetailPage`: fields, next step, follow-up, group, extra fields, actions, note, colour, legs, history, open sale order
+- [x] 5. Job Board button on the Sales and Admin dashboards (roles 100, 200, 300)
+- [x] 6. Tests (`test/features/cs_job_board/`); `flutter analyze` on the changed files
+- [ ] 7. Owner: device test on a CS account (Sales dashboard > Job Board), with and without the v2 SQL

@@ -1,4 +1,5 @@
 import 'package:maleva/core/planning/planning_api.dart' show PlanSaveConflict;
+import 'package:maleva/features/planning/data/planning_board_stops.dart';
 import 'package:maleva/features/planning/models/fleet_options.dart';
 import 'package:maleva/features/planning/models/plan_header.dart';
 import 'package:maleva/features/planning/models/plan_line.dart';
@@ -64,6 +65,7 @@ class PlanState {
     this.recentTrucks = const {},
     this.recentDrivers = const {},
     this.conflict,
+    this.startPlaces = const {},
   });
 
   final PlanPhase phase;
@@ -154,6 +156,13 @@ class PlanState {
     return rows.where((r) => r.uid != row.uid && r.truckName.trim().toUpperCase() == truck).toList();
   }
 
+  /// truck id -> where yesterday's plan left it (its DEST on the board), shown beside ORIGIN.
+  final Map<int, PlanStartPlace> startPlaces;
+
+  /// Where the row's truck ended yesterday's plan (Truck Location Board), or null. Shown as a
+  /// green place beside ORIGIN; ORIGIN itself stays the job's origin (owner, 2026-11-24).
+  PlanStartPlace? startPlaceOf(PlanLine row) => startPlaces[row.truckRefid];
+
   PlanState copyWith({
     PlanPhase? phase,
     Set<String>? actions,
@@ -184,6 +193,7 @@ class PlanState {
     Set<int>? recentTrucks,
     Set<int>? recentDrivers,
     PlanConflictNotice? conflict,
+    Map<int, PlanStartPlace>? startPlaces,
   }) =>
       PlanState(
         phase: phase ?? this.phase,
@@ -215,5 +225,6 @@ class PlanState {
         recentTrucks: recentTrucks ?? this.recentTrucks,
         recentDrivers: recentDrivers ?? this.recentDrivers,
         conflict: conflict ?? this.conflict,
+        startPlaces: startPlaces ?? this.startPlaces,
       );
 }

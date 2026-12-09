@@ -39,6 +39,9 @@ class SalesOrderViewLoaded extends SalesOrderViewState {
   final String txtCustomer;
   final String txtEmployee;
   final String txtStatus;
+  /// js4: the Handled by filter (0 = everyone).
+  final int handledById;
+  final String txtHandledBy;
 
   SalesOrderViewLoaded({
     this.masterList = const [],
@@ -63,6 +66,8 @@ class SalesOrderViewLoaded extends SalesOrderViewState {
     this.txtCustomer = '',
     this.txtEmployee = '',
     this.txtStatus = '',
+    this.handledById = 0,
+    this.txtHandledBy = '',
   });
 
   @override
@@ -86,6 +91,8 @@ class SalesOrderViewLoaded extends SalesOrderViewState {
     txtCustomer,
     txtEmployee,
     txtStatus,
+    handledById,
+    txtHandledBy,
   ];
 
   SalesOrderViewLoaded copyWith({
@@ -111,6 +118,8 @@ class SalesOrderViewLoaded extends SalesOrderViewState {
     String? txtCustomer,
     String? txtEmployee,
     String? txtStatus,
+    int? handledById,
+    String? txtHandledBy,
   }) {
     return SalesOrderViewLoaded(
       masterList: masterList ?? this.masterList,
@@ -135,6 +144,8 @@ class SalesOrderViewLoaded extends SalesOrderViewState {
       txtCustomer: txtCustomer ?? this.txtCustomer,
       txtEmployee: txtEmployee ?? this.txtEmployee,
       txtStatus: txtStatus ?? this.txtStatus,
+      handledById: handledById ?? this.handledById,
+      txtHandledBy: txtHandledBy ?? this.txtHandledBy,
     );
   }
 }

@@ -255,6 +255,8 @@ class _FuelEntryCard extends StatelessWidget {
                   context.read<FuelEntryBloc>().add(FuelEntryAmountChanged(v)),
             ),
           ),
+          // what was typed, read back: a missing decimal point shows before Save
+          _ReceiptReadBack(liter: state.liter, amount: state.amount),
           SizedBox(height: isTablet ? 28 : 20),
 
           // ── Save button ─────────────────────────────
@@ -574,6 +576,29 @@ class _NumberFieldState extends State<_NumberField> {
           borderSide:
               const BorderSide(color: AppTokens.brandGradientEnd, width: 1.5),
         ),
+      ),
+    );
+  }
+}
+
+// ─── Receipt read back ────────────────────────────────────────────────────────
+/// The amount with its comma and the price per litre, so a missing decimal point shows before Save. Blocks nothing.
+class _ReceiptReadBack extends StatelessWidget {
+  final String liter;
+  final String amount;
+  const _ReceiptReadBack({required this.liter, required this.amount});
+
+  @override
+  Widget build(BuildContext context) {
+    final rate = FuelEntryValidation.rate(liter: liter, amount: amount);
+    if (rate == null) return const SizedBox.shrink();
+    final paid = NumberFormat('#,##0.00').format(FuelEntryValidation.parse(amount));
+    return Padding(
+      key: const Key('fuel_receipt_read_back'),
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        'RM $paid  ·  RM ${rate.toStringAsFixed(2)} per litre',
+        style: AppTypography.bodySmall(color: AppTokens.textMuted),
       ),
     );
   }

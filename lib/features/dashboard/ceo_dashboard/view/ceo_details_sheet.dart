@@ -339,7 +339,11 @@ class CeoDetailRowTile extends StatelessWidget {
       decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: AppTokens.surfaceBorder))),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (date != null)
-          DateBlock(day: DateFormat('dd').format(date), month: DateFormat('MMM').format(date), accent: accent)
+          DateBlock(
+              day: DateFormat('dd').format(date),
+              month: DateFormat('MMM').format(date),
+              time: row.time,
+              accent: accent)
         else
           LetterAvatar(text: row.title, accent: accent),
         const SizedBox(width: 10),

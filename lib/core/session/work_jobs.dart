@@ -17,6 +17,9 @@ class WorkJobs {
   static const boardingOfficerAdmin = 'BOARDINGOFFICERADMIN';
   static const forwardingAgent = 'FORWARDINGAGENT';
 
+  /// Approves and closes purchase requests (role 1900 has it by itself). The server decides; this is for labels only.
+  static const procurement = 'PROCUREMENT';
+
   final int roleId;
   final Set<String> jobs;
 
@@ -30,6 +33,8 @@ class WorkJobs {
         return const {boardingOfficer, boardingOfficerAdmin};
       case 1400:
         return const {forwardingAgent};
+      case 1900:
+        return const {procurement};
       default:
         return const {};
     }

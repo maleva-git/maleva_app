@@ -19,7 +19,7 @@ void main() {
 
     test('forwarding agent 1400', () {
       expect(labels(WorkDashboard.forwardingAgent, 1400, {}),
-          ['Emp Leave', 'Pre Alert', 'RTI Activities', 'IR Report']);
+          ['Emp Leave', 'Pre Alert', 'RTI Activities', 'Release no', 'IR Report']);
     });
   });
 
@@ -33,20 +33,20 @@ void main() {
   test('Kabilan: boarding admin who also seals', () {
     expect(labels(WorkDashboard.boarding, 600, {'BOARDINGOFFICER', 'BOARDINGOFFICERADMIN', 'FORWARDINGAGENT'}), [
       'VSL', 'Pre Alert', 'Salary', 'SpotsSaleOrder', 'IR Report', 'InventoryReport', 'EmpLeave',
-      'RTI Activities', 'Seal / Break Seal',
+      'RTI Activities', 'Release no', 'Seal / Break Seal',
     ]);
   });
 
   test('a boarding officer with the forwarding job keeps IR Report once', () {
     final tabs = labels(WorkDashboard.boarding, 500, {'BOARDINGOFFICER', 'FORWARDINGAGENT'});
-    expect(tabs, ['VSL', 'Pre Alert', 'Salary', 'EmpLeave', 'IR Report', 'RTI Activities', 'Seal / Break Seal']);
+    expect(tabs, ['VSL', 'Pre Alert', 'Salary', 'EmpLeave', 'IR Report', 'RTI Activities', 'Release no', 'Seal / Break Seal']);
   });
 
   test('a forwarding agent with boarding jobs', () {
     expect(labels(WorkDashboard.forwardingAgent, 1400, {'FORWARDINGAGENT', 'BOARDINGOFFICER'}),
-        ['Emp Leave', 'Pre Alert', 'RTI Activities', 'IR Report', 'VSL']);
+        ['Emp Leave', 'Pre Alert', 'RTI Activities', 'Release no', 'IR Report', 'VSL']);
     expect(labels(WorkDashboard.forwardingAgent, 1400, {'FORWARDINGAGENT', 'BOARDINGOFFICER', 'BOARDINGOFFICERADMIN'}),
-        ['Emp Leave', 'Pre Alert', 'RTI Activities', 'IR Report', 'VSL', 'SpotsSaleOrder', 'InventoryReport']);
+        ['Emp Leave', 'Pre Alert', 'RTI Activities', 'Release no', 'IR Report', 'VSL', 'SpotsSaleOrder', 'InventoryReport']);
   });
 
   test('no FW Requests tab on either work dashboard', () {

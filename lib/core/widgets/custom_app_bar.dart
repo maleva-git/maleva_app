@@ -81,7 +81,19 @@ class CustomGradientAppBar extends StatelessWidget implements PreferredSizeWidge
         ],
       ),
       actions: [
-        ...?actions,
+        // The action icons may be wider than the phone (the CS home has 9): they scroll sideways inside the room
+        // left after the menu / back button, so they never slide over it (RenderFlex overflow, 2026-12-04).
+        if (actions != null && actions!.isNotEmpty)
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: (MediaQuery.sizeOf(context).width - kToolbarHeight - (showBackButton ? 48 : 0) - 4)
+                  .clamp(48.0, double.infinity),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(mainAxisSize: MainAxisSize.min, children: actions!),
+            ),
+          ),
         Builder(
           builder: (context) {
             final scaffold = Scaffold.maybeOf(context);

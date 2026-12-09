@@ -14,6 +14,8 @@ class FWBreakSealBloc extends Bloc<FWBreakSealEvent, FWBreakSealState> {
   List<Map<String, dynamic>> _allJobs = [];
   List<EmployeeModel> _employees = [];
   Map<String, dynamic> _currentEditData = {};
+  /// fw7: the release no each slot (1-3) had when its SMK no was picked, to save only a changed one.
+  final Map<int, String> _releaseAtPick = {};
 
   FWBreakSealBloc({required this.repository})
       : super(FWBreakSealState(
@@ -47,7 +49,9 @@ class FWBreakSealBloc extends Bloc<FWBreakSealEvent, FWBreakSealState> {
 
   void _onSmkChanged(FWBreakSealSmkChanged event, Emitter<FWBreakSealState> emit) {
     final value = event.value.trim();
-    emit(_updateSlotSmkNo(state, event.smkType, value));
+    // fw7: the release no belongs to the SMK no — a changed SMK no starts without one until it is picked again
+    _releaseAtPick[event.smkType] = '';
+    emit(_applySlot(state, event.smkType, state.slotFor(event.smkType).copyWith(smkNo: value, exRef: '')));
 
     if (value.isEmpty) {
       emit(state.copyWith(overlayStatus: OverlayStatus.hidden, suggestions: const []));
@@ -89,11 +93,12 @@ class FWBreakSealBloc extends Bloc<FWBreakSealEvent, FWBreakSealState> {
 
       final int t = event.smkType;
       final String smkField = t == 1 ? 'forwardingSMKNo' : t == 2 ? 'forwardingSMKNo2' : 'forwardingSMKNo3';
-      final String exRefField = t == 1 ? 'forwardingExitRef' : t == 2 ? 'forwardingExitRef2' : 'forwardingExitRef3';
       final String sealRefField = t == 1 ? 'sealbreakbyRefid' : t == 2 ? 'sealbreakbyRefid2' : 'sealbreakbyRefid3';
 
-      final String smkNo = '${event.prediction[smkField] ?? ''}';
-      final String exRef = _currentEditData[exRefField] ?? '';
+      final String smkNo = '${event.prediction[smkField] ?? ''}'.trim();
+      // fw7 (owner 2026-11-18): the release no belongs to the SMK no, so it is read for this SMK no — not from the job
+      final String exRef = smkNo.isEmpty ? '' : (await repository.releaseOf(smkNo) ?? '');
+      _releaseAtPick[t] = exRef;
       final int sealRefId = _currentEditData[sealRefField] ?? 0;
 
       String empName = '';
@@ -168,18 +173,41 @@ class FWBreakSealBloc extends Bloc<FWBreakSealEvent, FWBreakSealState> {
       return;
     }
 
+    // fw7: a release no is given for an SMK no, and cannot be taken away here (the office corrects it on the job)
+    final changed = <(String, String)>[];
+    for (final (int t, SmkSlotData slot) in [(1, s1), (2, s2), (3, s3)]) {
+      final String before = (_releaseAtPick[t] ?? '').trim();
+      final String now = slot.exRef.trim();
+      if (now == before) continue;
+      if (now.isNotEmpty && slot.smkNo.trim().isEmpty) {
+        emit(state.copyWith(screenStatus: FWScreenStatus.failure, errorMessage: 'Pick the SMK no first: the release no belongs to the SMK no'));
+        emit(state.copyWith(screenStatus: FWScreenStatus.idle));
+        return;
+      }
+      if (now.isEmpty) {
+        emit(state.copyWith(screenStatus: FWScreenStatus.failure,
+            errorMessage: 'A release no cannot be removed here. Ask the office to correct it on the job.'));
+        emit(state.copyWith(screenStatus: FWScreenStatus.idle));
+        return;
+      }
+      changed.add((slot.smkNo.trim(), now));
+    }
+
     emit(state.copyWith(isLoading: true, screenStatus: FWScreenStatus.idle));
 
     try {
-      // the exit references and break-seal officers; the rest of the job is left as it is
+      // the break-seal officers only (a 0 officer is left as it is); the release no is never written on the job here
       await repository.updateForwarding(state.saleOrderId, {
         'sealbreakbyRefid': s1.breakByEmpId,
         'sealbreakbyRefid2': s2.breakByEmpId,
         'sealbreakbyRefid3': s3.breakByEmpId,
-        'forwardingExitRef': s1.exRef,
-        'forwardingExitRef2': s2.exRef,
-        'forwardingExitRef3': s3.exRef,
       });
+      for (final (smkNo, releaseNo) in changed) {
+        await repository.saveRelease(smkNo, releaseNo);
+      }
+      for (final (int t, SmkSlotData slot) in [(1, s1), (2, s2), (3, s3)]) {
+        _releaseAtPick[t] = slot.exRef.trim();
+      }
       emit(state.copyWith(isLoading: false, screenStatus: FWScreenStatus.success, successMessage: 'Updated Successfully'));
     } catch (e, st) {
       emit(state.copyWith(isLoading: false, screenStatus: FWScreenStatus.failure, errorMessage: e.toString()));
@@ -188,6 +216,7 @@ class FWBreakSealBloc extends Bloc<FWBreakSealEvent, FWBreakSealState> {
   }
 
   void _onCleared(FWBreakSealCleared event, Emitter<FWBreakSealState> emit) {
+    _releaseAtPick.clear();
     emit(state.cleared);
   }
 
@@ -197,10 +226,5 @@ class FWBreakSealBloc extends Bloc<FWBreakSealEvent, FWBreakSealState> {
       case 3: return s.copyWith(slot3: slot);
       default: return s.copyWith(slot1: slot);
     }
-  }
-
-  FWBreakSealState _updateSlotSmkNo(FWBreakSealState s, int type, String smkNo) {
-    final updated = s.slotFor(type).copyWith(smkNo: smkNo);
-    return _applySlot(s, type, updated);
   }
 }

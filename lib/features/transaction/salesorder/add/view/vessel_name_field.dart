@@ -71,17 +71,38 @@ class _VesselNameFieldState extends State<VesselNameField> {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TextField(
-        controller: widget.controller,
-        focusNode: _focus,
-        enabled: widget.enabled,
-        textCapitalization: TextCapitalization.characters,
-        style: widget.style,
-        decoration: widget.decoration,
-        onChanged: (v) {
-          widget.onChanged(v);
-          widget.suggestions.query(v, leg: widget.leg, port: widget.port());
-        },
+      // ship icon, capitals as you type, and a clear button (owner 2026-12-04: easier vessel typing)
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: widget.controller,
+        builder: (context, value, _) => TextField(
+          controller: widget.controller,
+          focusNode: _focus,
+          enabled: widget.enabled,
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.done,
+          autocorrect: false,
+          enableSuggestions: false,
+          style: widget.style,
+          decoration: widget.decoration.copyWith(
+            prefixIcon: const Icon(Icons.directions_boat_outlined, size: 20),
+            suffixIcon: widget.enabled && value.text.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Clear vessel',
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () {
+                      widget.controller.clear();
+                      widget.onChanged('');
+                      widget.suggestions.clear();
+                      _focus.requestFocus();
+                    },
+                  )
+                : null,
+          ),
+          onChanged: (v) {
+            widget.onChanged(v);
+            widget.suggestions.query(v, leg: widget.leg, port: widget.port());
+          },
+        ),
       ),
       BlocBuilder<VesselSuggestCubit, List<VesselSuggestionRow>>(
         bloc: widget.suggestions,
@@ -91,16 +112,29 @@ class _VesselNameFieldState extends State<VesselNameField> {
           return TextFieldTapRegion(
             child: Card(
               margin: const EdgeInsets.only(top: 4),
-              elevation: 3,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                for (var i = 0; i < rows.length; i++)
+              elevation: 4,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              clipBehavior: Clip.antiAlias,
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
                   ListTile(
                     key: ValueKey('vessel_suggestion_$i'),
-                    dense: true,
+                    leading: Icon(rows[i].call == null ? Icons.directions_boat_outlined : Icons.event_available_outlined,
+                        color: Theme.of(context).colorScheme.primary),
                     title: Text(_title(rows[i]), style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: _subtitle(rows[i]) == null ? null : Text(_subtitle(rows[i])!),
+                    trailing: const Icon(Icons.north_west_rounded, size: 16),
                     onTap: () => _pick(rows[i]),
                   ),
+                ],
+                // anything typed is kept: say so, so the user is not stuck when the vessel is not listed
+                Container(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Text('Not in the list? Keep typing: your name is kept.',
+                      style: Theme.of(context).textTheme.bodySmall),
+                ),
               ]),
             ),
           );

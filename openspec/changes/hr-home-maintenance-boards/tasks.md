@@ -1,0 +1,6 @@
+- [x] FleetMaintenanceApi + models (Java fields) and DI registration
+- [x] FleetExpiryPage (driver / truck focus, counters, filter, switch, expandable cards)
+- [x] HrHomePage (people numbers, two board tiles, All HR tabs) + route `/dashboard/hr`
+- [x] Role 800 → `/dashboard/hr` in `dashboardRouteFor` (+ test)
+- [x] Unit + widget tests (`test/features/hr_home`)
+- [ ] Device test by owner (HR sign-in)

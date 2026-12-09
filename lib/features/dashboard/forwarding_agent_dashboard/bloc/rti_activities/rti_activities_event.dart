@@ -19,9 +19,11 @@ class FetchRtiActivities extends RtiActivitiesEvent {
 class UpdateRtiStatus extends RtiActivitiesEvent {
   final int id;
   final int newStatus;
+  /// sa4: the work time a staff agent picked (null = not a staff agent / not asked).
+  final DateTime? workTime;
 
-  const UpdateRtiStatus(this.id, this.newStatus);
+  const UpdateRtiStatus(this.id, this.newStatus, {this.workTime});
 
   @override
-  List<Object?> get props => [id, newStatus];
+  List<Object?> get props => [id, newStatus, workTime];
 }

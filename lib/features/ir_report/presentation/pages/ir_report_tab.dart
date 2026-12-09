@@ -35,3 +35,31 @@ class _IrReportTabState extends State<IrReportTab> with AutomaticKeepAliveClient
     );
   }
 }
+
+/// The driver app's "Incident" tab (owner 2026-12-04): the driver files a new incident report and
+/// sees the reports that name them. [driverId] is the DriverMaster id of the driver login; the
+/// server keeps a driver to their own reports whatever the app sends (IrDriverAccess).
+class IrDriverTab extends StatefulWidget {
+  const IrDriverTab({super.key, required this.driverId});
+
+  final int driverId;
+
+  @override
+  State<IrDriverTab> createState() => _IrDriverTabState();
+}
+
+class _IrDriverTabState extends State<IrDriverTab> with AutomaticKeepAliveClientMixin {
+  late final IrPermissions _permissions = IrPermissions.forDriver(widget.driverId);
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return BlocProvider<IrListBloc>(
+      create: (_) => sl<IrListBloc>()..add(const IrListStarted()),
+      child: IrListView(permissions: _permissions),
+    );
+  }
+}

@@ -106,7 +106,9 @@ void main() {
     });
 
     SalesOrderAddBloc build() =>
-        SalesOrderAddBloc(_Context(), SalesOrderAddRepository(), saleOrders: saleOrders, vesselMasters: vessels);
+        SalesOrderAddBloc(_Context(), SalesOrderAddRepository(), saleOrders: saleOrders, vesselMasters: vessels,
+          // the jobs here are dated October 2026: today is set before them (past-date block)
+          clock: () => DateTime(2026, 10, 1));
     SalesOrderAddLoaded last(SalesOrderAddBloc b) => b.state as SalesOrderAddLoaded;
     Map<String, dynamic> savedBody() => verify(() => saleOrders.save(captureAny())).captured.single as Map<String, dynamic>;
 
@@ -161,6 +163,20 @@ void main() {
         final body = savedBody();
         expect(body['pickupDate'], '2026-10-11T09:00:00');
         expect(body['deliveryDate'], isNull);
+      },
+    );
+
+    // change sale-order-review-before-save: the web's past-date block, also in the bloc's save
+    blocTest<SalesOrderAddBloc, SalesOrderAddState>(
+      'a new job with a pickup before today is not saved; a saved job with the same date is',
+      build: () => SalesOrderAddBloc(_Context(), SalesOrderAddRepository(), saleOrders: saleOrders, vesselMasters: vessels,
+          clock: () => DateTime(2026, 10, 12, 8)),
+      seed: () => offJob(pickup: '2026-10-11 09:00:00'),
+      act: (b) => b.add(SaveSalesOrderEvent()),
+      verify: (b) {
+        expect(last(b).savedMessage,
+            'Pickup date 11.10.2026 is a past date. A new job cannot have a date before today.');
+        verifyNever(() => saleOrders.save(any()));
       },
     );
 

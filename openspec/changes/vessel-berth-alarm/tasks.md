@@ -1,0 +1,5 @@
+- [x] Alarm channel + foreground details + iOS sound
+- [x] Ring screen + routes + DI
+- [x] Push / payload / bell notice routing
+- [x] Tests test/features/berth_alarm (3 pass); flutter analyze clean for the new files
+- [ ] Owner: device test (Android + iPhone) after backend is live

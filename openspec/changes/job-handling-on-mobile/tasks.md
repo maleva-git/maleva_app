@@ -1,0 +1,7 @@
+- [x] JobHandlingApi + models (history, cancel reason, handled by, people, workload) registered in DI
+- [x] Sales Order form: HISTORY sheet, Handled by line (leader change), cancel reason after a cancelled save
+- [x] JobStatus Update: cancel reason after a cancelled status
+- [x] Sales Order list: Handled By column + filter (`HandledById`)
+- [x] CS Workload page, route, side menu tile (100/200/300)
+- [x] Unit tests `test/features/job_handling/job_handling_test.dart`; analyze clean (no new issues)
+- [ ] Device test by the owner (after hb-01 and the backend deploy)

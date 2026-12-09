@@ -35,7 +35,6 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
     on<TruckLocationFilterChanged>(_onFilterChanged);
     on<TruckLocationSearchChanged>(_onSearchChanged);
     on<TruckLocationSortChanged>(_onSortChanged);
-    on<TruckLocationShowDoneToggled>(_onShowDoneToggled);
   }
 
   final TruckLocationRepository _repository;
@@ -44,7 +43,7 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
   final String Function() _today;
 
   Future<void> _onStarted(
-      TruckLocationStarted event, Emitter<TruckLocationState> emit) =>
+          TruckLocationStarted event, Emitter<TruckLocationState> emit) =>
       _load(_today(), keepEdits: false, emit: emit);
 
   Future<void> _onWeekShifted(
@@ -54,12 +53,12 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
         keepEdits: false, emit: emit);
   }
 
-  Future<void> _onThisWeek(
-      TruckLocationThisWeekPressed event, Emitter<TruckLocationState> emit) =>
+  Future<void> _onThisWeek(TruckLocationThisWeekPressed event,
+          Emitter<TruckLocationState> emit) =>
       _load(_today(), keepEdits: false, emit: emit);
 
   Future<void> _onRetry(
-      TruckLocationRetryPressed event, Emitter<TruckLocationState> emit) =>
+          TruckLocationRetryPressed event, Emitter<TruckLocationState> emit) =>
       _load(state.week?.weekStart ?? _today(), keepEdits: true, emit: emit);
 
   /// Pull to refresh: replaces the loaded week, keeps the unsaved edits, and
@@ -73,8 +72,8 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
       emit(state.copyWith(status: TruckLocationStatus.success, week: week));
     } catch (error) {
       emit(state.copyWith(
-        message: () =>
-            TruckLocationUiMessage(describeTruckLocationError(error), isError: true),
+        message: () => TruckLocationUiMessage(describeTruckLocationError(error),
+            isError: true),
       ));
     }
   }
@@ -124,7 +123,7 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
   }
 
   /// Rule 7: the hint into every empty cell of the selected day, as unsaved
-  /// edits. Rows already ticked Done are off the board and left alone.
+  /// edits. Trucks already Done that day ( ticked or in Planning) are left alone.
   void _onFillDay(
       TruckLocationFillDayPressed event, Emitter<TruckLocationState> emit) {
     final dayIndex = state.selectedDayIndex;
@@ -133,14 +132,14 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
     final edits = Map<String, String>.of(state.edits);
     var filled = 0;
     for (final row in state.rows) {
-      if (state.effectiveDone(row)) continue;
-      if (rules.cellValue(row, dayIndex, state.selectedDay, state.edits)
+      if (state.isDoneOn(row, dayIndex)) continue;
+      if (rules
+          .cellValue(row, dayIndex, state.selectedDay, state.edits)
           .trim()
           .isNotEmpty) {
         continue;
       }
-      final hint =
-          rules.hintFor(row, dayIndex, state.days, state.edits).trim();
+      final hint = rules.hintFor(row, dayIndex, state.days, state.edits).trim();
       if (hint.isEmpty) continue;
       edits[rules.cellKey(row.truckRefId, state.selectedDay)] = hint;
       filled++;
@@ -162,12 +161,15 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
   void _onDoneToggled(
       TruckLocationDoneToggled event, Emitter<TruckLocationState> emit) {
     final row = _rowOf(event.truckRefId);
-    if (row == null) return;
-    final doneEdits = Map<int, bool>.of(state.doneEdits);
-    if (event.done == row.done) {
-      doneEdits.remove(event.truckRefId); // back to what is saved: nothing to send
+    final dayIndex = state.days.indexOf(event.planDate);
+    if (row == null || dayIndex < 0) return;
+    if (row.plannedOn(dayIndex)) return; // Planning decides; locked here
+    final key = rules.cellKey(event.truckRefId, event.planDate);
+    final doneEdits = Map<String, bool>.of(state.doneEdits);
+    if (event.done == row.doneOn(dayIndex)) {
+      doneEdits.remove(key); // back to what is saved: nothing to send
     } else {
-      doneEdits[event.truckRefId] = event.done;
+      doneEdits[key] = event.done;
     }
     emit(state.copyWith(doneEdits: doneEdits));
   }
@@ -175,8 +177,8 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
   /// Save All: only what changed (rule 4). The server answers with the week as
   /// it now stands; edits that match it are done with, ones typed while the
   /// save ran stay unsaved.
-  Future<void> _onSaveAll(
-      TruckLocationSaveAllPressed event, Emitter<TruckLocationState> emit) async {
+  Future<void> _onSaveAll(TruckLocationSaveAllPressed event,
+      Emitter<TruckLocationState> emit) async {
     final week = state.week;
     if (week == null) return;
     final cells = state.pendingCells;
@@ -193,7 +195,7 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
       final saved = await _repository.saveWeek(
         weekStart: week.weekStart,
         cells: cells,
-        doneTicks: ticks,
+        dayDoneTicks: ticks,
       );
       final count = cells.length + ticks.length;
       emit(state.copyWith(
@@ -209,8 +211,8 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
       // as it came, never replaced by a generic text.
       emit(state.copyWith(
         saving: false,
-        message: () =>
-            TruckLocationUiMessage(describeTruckLocationError(error), isError: true),
+        message: () => TruckLocationUiMessage(describeTruckLocationError(error),
+            isError: true),
       ));
     }
   }
@@ -238,8 +240,8 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
       emit(state.copyWith(
         week: before,
         savingOrder: false,
-        message: () =>
-            TruckLocationUiMessage(describeTruckLocationError(error), isError: true),
+        message: () => TruckLocationUiMessage(describeTruckLocationError(error),
+            isError: true),
       ));
     }
   }
@@ -257,11 +259,6 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
   void _onSortChanged(
       TruckLocationSortChanged event, Emitter<TruckLocationState> emit) {
     emit(state.copyWith(sort: event.sort));
-  }
-
-  void _onShowDoneToggled(
-      TruckLocationShowDoneToggled event, Emitter<TruckLocationState> emit) {
-    emit(state.copyWith(showDone: !state.showDone));
   }
 
   TruckLocationRow? _rowOf(int truckRefId) {
@@ -282,11 +279,10 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
       final planDate = key.substring(separator + 1);
       final row = byId[truckRefId];
       final dayIndex = saved.days.indexOf(planDate);
-      final savedValue = (row != null &&
-              dayIndex >= 0 &&
-              dayIndex < row.locations.length)
-          ? row.locations[dayIndex]
-          : '';
+      final savedValue =
+          (row != null && dayIndex >= 0 && dayIndex < row.locations.length)
+              ? row.locations[dayIndex]
+              : '';
       if (value.trim() != savedValue.trim()) {
         kept[key] = value;
       }
@@ -294,14 +290,18 @@ class TruckLocationBloc extends Bloc<TruckLocationEvent, TruckLocationState> {
     return kept;
   }
 
-  static Map<int, bool> _pruneDoneEdits(
-      Map<int, bool> doneEdits, TruckLocationWeek saved) {
+  /// Keeps only Done ticks that still differ from what the server now holds.
+
+  static Map<String, bool> _pruneDoneEdits(
+      Map<String, bool> doneEdits, TruckLocationWeek saved) {
     final byId = {for (final row in saved.rows) row.truckRefId: row};
-    final kept = <int, bool>{};
-    doneEdits.forEach((truckRefId, done) {
-      final row = byId[truckRefId];
-      if (row != null && row.done != done) {
-        kept[truckRefId] = done;
+    final kept = <String, bool>{};
+    doneEdits.forEach((key, done) {
+      final separator = key.indexOf('|');
+      final row = byId[int.tryParse(key.substring(0, separator))];
+      final dayIndex = saved.days.indexOf(key.substring(separator + 1));
+      if (row != null && dayIndex >= 0 && row.doneOn(dayIndex) != done) {
+        kept[key] = done;
       }
     });
     return kept;

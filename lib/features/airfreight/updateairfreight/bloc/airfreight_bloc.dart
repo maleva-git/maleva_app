@@ -162,7 +162,9 @@ class AirFreightBloc extends Bloc<AirFreightEvent, AirFreightState> {
         final matches = AppGlobals.JobTypeList.where((j) => j.Id == jobMasterId).toList();
         if (matches.isNotEmpty) {
           final name = matches[0].Name.trim();
-          if (name != 'AIR FRIEGHT IMPORT' && name != 'AIR FRIEGHT EXPORT') {
+          // both spellings: the master says FRIEGHT today and may be corrected to FREIGHT
+          const airFreightTypes = {'AIR FRIEGHT IMPORT', 'AIR FRIEGHT EXPORT', 'AIR FREIGHT IMPORT', 'AIR FREIGHT EXPORT'};
+          if (!airFreightTypes.contains(name.toUpperCase())) {
             emit(AirFreightInvalidJobType());
             emit(_empty());
             return null;

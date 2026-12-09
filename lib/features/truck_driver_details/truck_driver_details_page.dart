@@ -7,6 +7,7 @@ import 'package:maleva/core/fleet/driver_api.dart';
 import 'package:maleva/core/fleet/truck_api.dart';
 import 'package:maleva/core/theme/app_typography.dart';
 import 'package:maleva/core/theme/tokens.dart';
+import 'package:maleva/core/utils/auth_helper.dart';
 import 'package:maleva/core/utils/json_read.dart';
 import 'package:maleva/core/widgets/searchable_picker_field.dart';
 import 'package:maleva/core/widgets/ui/feedback.dart';
@@ -20,8 +21,14 @@ import 'truck_driver_details_pdf.dart';
 /// Truck & Driver Details: a truck and a driver on one screen, shared as the
 /// same PDF sheet the web page downloads. Read only - the values are edited
 /// on the web Truck Master and Driver Master forms.
+///
+/// [home]: the page is the whole app of a ZB entry sign-in (role 1800, owner 2026-12-03) - no back arrow, a Sign out
+/// button instead. That role is limited on the server to its access packs (here "Truck & Driver Details"), so the
+/// home has no bell or side menu, which would call APIs it is refused.
 class TruckDriverDetailsPage extends StatefulWidget {
-  const TruckDriverDetailsPage({super.key});
+  const TruckDriverDetailsPage({super.key, this.home = false});
+
+  final bool home;
 
   static Route<void> route() => MaterialPageRoute<void>(builder: (_) => const TruckDriverDetailsPage());
 
@@ -180,7 +187,16 @@ class _TruckDriverDetailsPageState extends State<TruckDriverDetailsPage> {
       appBar: AppBar(
         backgroundColor: AppTokens.appBarBg,
         iconTheme: const IconThemeData(color: AppTokens.appBarIcon),
+        automaticallyImplyLeading: !widget.home,
         title: Text('Truck & Driver Details', style: AppTypography.pageTitleWhite),
+        actions: [
+          if (widget.home)
+            IconButton(
+              tooltip: 'Sign out',
+              icon: const Icon(Icons.exit_to_app),
+              onPressed: () => AuthHelper.logout(context),
+            ),
+        ],
       ),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),

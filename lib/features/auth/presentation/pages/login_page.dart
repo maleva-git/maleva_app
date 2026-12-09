@@ -21,12 +21,7 @@ class Appuserloginmobile extends StatelessWidget
           _navigateBasedOnRole(context, state);
         }
 
-        if (state.errorMessage != null &&
-            state.errorMessage!.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(state.errorMessage!)),
-          );
-        }
+        // the error message is shown once, by MobileDesign (styled), not twice
       },
       child: BlocBuilder<LoginBloc, LoginState>(
         builder: (context, state) {

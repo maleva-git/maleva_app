@@ -38,6 +38,15 @@ class ViewEmployeeSelected extends SalesOrderViewEvent {
 
 class ViewEmployeeCleared extends SalesOrderViewEvent {}
 
+/// js4: filter the list to the jobs one person handles.
+class ViewHandledBySelected extends SalesOrderViewEvent {
+  final String name;
+  final int id;
+  ViewHandledBySelected(this.name, this.id);
+}
+
+class ViewHandledByCleared extends SalesOrderViewEvent {}
+
 class ViewStatusSelected extends SalesOrderViewEvent {
   final String name;
   final int id;

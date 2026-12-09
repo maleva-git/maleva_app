@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:maleva/features/ir_report/presentation/ir_report_button.dart';
 import 'package:maleva/features/notifications/notification_bell.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:maleva/core/colors/colors.dart' as colour;
 import '../../../../core/colors/colors.dart';
 import '../../../../menu/menulist.dart';
 import '../bloc/forwarding_agent_bloc.dart';
@@ -10,7 +10,7 @@ import 'package:maleva/core/widgets/custom_app_bar.dart';
 import '../../work_tabs/work_tab_view.dart';
 import '../../work_tabs/work_tabs.dart';
 import 'package:maleva/features/auth/presentation/mode_switch_button.dart';
-import 'package:maleva/core/utils/auth_helper.dart';
+import 'package:maleva/core/widgets/app_bar_more_menu.dart';
 
 class ForwardingAgentMobileDashboard extends StatelessWidget {
   final TabController tabController;
@@ -41,13 +41,12 @@ class ForwardingAgentMobileDashboard extends StatelessWidget {
       actions: [
         // the bell: unread notices and open vessel alerts (vessel-master-and-ptp-schedule)
         NotificationBellButton(isTablet: isTablet),
+        // owner 2026-12-09: Incident Reports on every role's home
+        IrReportButton(isTablet: isTablet),
         // Office mode -> Driver mode for an employee who also drives
         ModeSwitchButton(isTablet: isTablet),
-        IconButton(
-          icon: Icon(Icons.exit_to_app,
-              size: isTablet ? 32 : 30, color: colour.topAppBarColor),
-          onPressed: () => AuthHelper.logout(context),
-        ),
+        // Logout in the ⋮ menu, as on every dashboard (owner 2026-12-04)
+        AppBarMoreMenu(isTablet: isTablet, showBluetooth: false, showTestPrint: false),
         if (isTablet) const SizedBox(width: 8),
       ],
     );

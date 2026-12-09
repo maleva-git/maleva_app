@@ -11,6 +11,7 @@ import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../../../../../core/theme/tokens.dart';
 import '../../../../../core/utils/app_globals.dart';
 import '../data/vesselplanningweb_repository.dart';
+import '../models/plan_days.dart';
 import '../bloc/vesselplanningweb_bloc.dart';
 import '../bloc/vesselplanningweb_event.dart';
 import 'dart:io';
@@ -448,6 +449,8 @@ class _VesselPlanningSavedSheetState extends State<VesselPlanningSavedSheet> {
     final planningNo = item['VESSELPLANINGNoDisplay'] ?? item['VESSELPLANINGNo'] ?? item['VesselPlanningNo'] ?? item['PlanningNo'] ?? '';
     final date = item['VESSELPLANINGDate'] ?? item['PortName'] ?? '';
     final remarks = item['Remarks'] ?? '';
+    final fromDay = planDay(item['SFDate']);
+    final toDay = planDay(item['STDate']);
     final id = item['Id'] ?? 0;
     
     final List<dynamic> details = item['saledetails'] ?? [];
@@ -532,6 +535,28 @@ class _VesselPlanningSavedSheetState extends State<VesselPlanningSavedSheet> {
                       ),
                     ],
                   ),
+                  if (fromDay.isNotEmpty || toDay.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text.rich(
+                      TextSpan(
+                        style: AppTypography.bodyMedium(color: AppTokens.planTextMuted),
+                        children: [
+                          if (fromDay.isNotEmpty) ...[
+                            const TextSpan(text: 'From '),
+                            TextSpan(
+                                text: fromDay,
+                                style: AppTypography.bodyMedium(color: colour.kTextDark, fontWeight: FontWeight.bold)),
+                          ],
+                          if (toDay.isNotEmpty) ...[
+                            TextSpan(text: fromDay.isEmpty ? 'To ' : ' to '),
+                            TextSpan(
+                                text: toDay,
+                                style: AppTypography.bodyMedium(color: colour.kTextDark, fontWeight: FontWeight.bold)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                   if (remarks.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(

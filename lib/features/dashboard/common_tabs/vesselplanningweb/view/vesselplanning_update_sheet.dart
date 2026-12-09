@@ -12,6 +12,7 @@ import '../../../../mastersearch/Employee.dart';
 import '../../../../../core/models/model.dart';
 
 import 'package:maleva/core/models/shared/employee_model.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/boat_or_berth.dart';
 
 const _kGrad = LinearGradient(
   colors: [AppTokens.invoiceHeaderStart, colour.kHeaderGradEnd],
@@ -35,7 +36,7 @@ class VesselPlanningUpdateSheet extends StatefulWidget {
 
 /// The job update of the Vessel Planning web window (as the web's Update window): PTW, cargo,
 /// the six vessel dates (an unticked date is cleared) and the three loading and three
-/// off-vessel boarding officers. Saved with `POST /api/vessel-plannings/sale-order-update`.
+/// off-vessel boarding officers, and the Vessel Status of each vessel (empty clears it). Saved with `POST /api/vessel-plannings/sale-order-update`.
 class _VesselPlanningUpdateSheetState extends State<VesselPlanningUpdateSheet> {
   late TextEditingController _ptwController;
   late TextEditingController _cargoController;
@@ -48,6 +49,10 @@ class _VesselPlanningUpdateSheetState extends State<VesselPlanningUpdateSheet> {
 
   late final List<EmployeeModel?> _loading;
   late final List<EmployeeModel?> _off;
+
+  // Vessel Status of the loading and the off vessel: one of [kVesselStatuses], or empty for none
+  String _loadVesselStatus = '';
+  String _offVesselStatus = '';
 
   @override
   void initState() {
@@ -68,6 +73,9 @@ class _VesselPlanningUpdateSheetState extends State<VesselPlanningUpdateSheet> {
     EmployeeModel? officer(int id, String name) => id > 0 ? EmployeeModel(id, name.isNotEmpty ? name : 'Employee $id', '') : null;
     _loading = [for (var i = 0; i < 3; i++) officer(d.loadingOfficerIds[i], d.loadingOfficerNames[i])];
     _off = [for (var i = 0; i < 3; i++) officer(d.offOfficerIds[i], d.offOfficerNames[i])];
+    String known(String v) => kVesselStatuses.contains(v.trim().toUpperCase()) ? v.trim().toUpperCase() : '';
+    _loadVesselStatus = known(d.lVesselStatus);
+    _offVesselStatus = known(d.oVesselStatus);
   }
 
   @override
@@ -145,6 +153,8 @@ class _VesselPlanningUpdateSheetState extends State<VesselPlanningUpdateSheet> {
         _dateKeys[i]: _dateTicked[i] && _dates[i].text.isNotEmpty ? _formatForApi(_dates[i].text) : '',
       'loadingOfficers': [for (final e in _loading) e?.Id ?? 0],
       'offOfficers': [for (final e in _off) e?.Id ?? 0],
+      'loadVesselStatus': _loadVesselStatus,
+      'offVesselStatus': _offVesselStatus,
     };
 
     widget.onUpdate(updateData);
@@ -241,6 +251,12 @@ class _VesselPlanningUpdateSheetState extends State<VesselPlanningUpdateSheet> {
                     _buildEmployeeRow('OFF VESSEL\nOFFICER ${i + 1}', _off[i], (emp) => setState(() => _off[i] = emp), false),
                     const SizedBox(height: 8),
                   ],
+                  _buildVesselStatusRow('L VESSEL\nSTATUS', 'l_vessel_status', _loadVesselStatus,
+                      (v) => setState(() => _loadVesselStatus = v)),
+                  const SizedBox(height: 8),
+                  _buildVesselStatusRow('O VESSEL\nSTATUS', 'o_vessel_status', _offVesselStatus,
+                      (v) => setState(() => _offVesselStatus = v)),
+                  const SizedBox(height: 8),
                   _buildRow('CARGO', SizedBox(
                     height: 36,
                     child: TextField(
@@ -383,6 +399,37 @@ class _VesselPlanningUpdateSheetState extends State<VesselPlanningUpdateSheet> {
         side: const BorderSide(color: AppTokens.planTextMuted),
       ),
       true
+    );
+  }
+
+  /// PUMPING / ON ARRIVAL / BOAT SUPPLY, or "None" to clear it.
+  Widget _buildVesselStatusRow(String label, String key, String value, ValueChanged<String> onChanged) {
+    return _buildRow(
+      label,
+      Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppTokens.maintCardBorder),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            key: ValueKey(key),
+            value: value,
+            isExpanded: true,
+            isDense: true,
+            style: AppTypography.bodyLarge(color: colour.kTextDark),
+            items: [
+              DropdownMenuItem(value: '', child: Text('None', style: AppTypography.bodyLarge(color: AppTokens.planTextMuted))),
+              for (final status in kVesselStatuses) DropdownMenuItem(value: status, child: Text(status)),
+            ],
+            onChanged: (v) => onChanged(v ?? ''),
+          ),
+        ),
+      ),
+      null,
+      false,
     );
   }
 

@@ -3,8 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:maleva/core/utils/app_globals.dart';
-import 'package:maleva/core/network/legacy_api_repository.dart';
 import 'package:maleva/core/di/injection.dart';
+import 'package:maleva/core/employee/employee_api.dart';
 
 import '../data/vessel_report_repository.dart';
 import 'vesselreport_event.dart';
@@ -54,7 +54,10 @@ class VesselBloc extends Bloc<VesselEvent, VesselState> {
       // Boarding work (role 500 / 600 or a boarding extra job): auto-load the employee's ports as Search
       String searchValue = currentSearch;
       if (WorkJobs.current().isBoarding && currentSearch.isEmpty) {
-        List<String> employeePorts = await sl<LegacyApiRepository>().GetEmployeeport(null);
+        // read directly so a failed lookup shows as an error with Retry, never as "no ports, no jobs"
+        // (GetEmployeeport answers [] on any failure; boarding-vsl-officer-view, owner 2026-11-19)
+        final List<String> employeePorts =
+            await sl<EmployeeApi>().portNames(AppGlobals.storagenew.getInt('EmpRefId') ?? 0);
         if (employeePorts.isEmpty) {
           // If no ports are assigned to this user, do not load all ports. Just return empty.
           emit(VesselLoadedState(

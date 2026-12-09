@@ -96,7 +96,8 @@ class _AdminDashboardState extends State<MaintenanceDashboard> with SingleTicker
   void initState() {
     super.initState();
     final bool showTruckMaint = AppPreferences.getRoleId() == 1300 && AppPreferences.getPermissionId() == 1;
-    final int tabCount = showTruckMaint ? 3 : 8;
+    // must match the tab lists in maintenance_dashboard_ui.dart (EmpLeave last)
+    final int tabCount = showTruckMaint ? 4 : 9;
     _tabController = TabController(length: tabCount, vsync: this);
     _tabController.addListener(_onTabChanged);
 

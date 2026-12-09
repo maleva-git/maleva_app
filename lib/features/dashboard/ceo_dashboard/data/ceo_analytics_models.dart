@@ -482,6 +482,7 @@ class CeoDetailRow {
     this.amount = 0,
     this.status = '',
     this.foreignAmount = '',
+    this.time = '',
   });
 
   factory CeoDetailRow.fromJava(Map<String, dynamic> m) => CeoDetailRow(
@@ -493,6 +494,7 @@ class CeoDetailRow {
         amount: _n(m, 'amount'),
         status: _s(m, 'status'),
         foreignAmount: _s(m, 'foreignAmount'),
+        time: _s(m, 'time'),
       );
 
   final int id;
@@ -508,6 +510,9 @@ class CeoDetailRow {
 
   /// The same money in the customer's foreign currency (`SGD 300.00`), shown under the RM amount; '' for RM.
   final String foreignAmount;
+
+  /// When the record was opened, `HH:mm` (the sale order list: the job's Created_Date); '' for the other lists.
+  final String time;
 }
 
 /// `GET /api/ceo-dashboard/analytics/details`: at most 100 rows, newest first; [count] and [total] over

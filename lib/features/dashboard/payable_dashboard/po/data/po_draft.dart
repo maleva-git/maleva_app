@@ -43,6 +43,7 @@ class PoLine {
     this.taxPercent = 0,
     this.inventoryProductId,
     this.quoteValue = 0,
+    this.truck,
   });
 
   /// 0 for a new line; the saved id keeps the line on an edit (the server deletes saved lines missing from the list).
@@ -55,6 +56,9 @@ class PoLine {
   double taxPercent;
   int? inventoryProductId;
   double quoteValue;
+
+  /// The truck this line is for (change po-bill-line-truck); null = the truck at the top of the PO / bill.
+  Option? truck;
 
   /// The web's formula (`utils/purchaseOrderForm.ts`): tax = qty × rate × tax% ÷ 100; amount = qty × rate + tax.
   double get taxAmount => _r2(qty * rate * taxPercent / 100);
@@ -69,7 +73,8 @@ class PoLine {
       rate: rate,
       taxPercent: taxPercent,
       inventoryProductId: inventoryProductId,
-      quoteValue: quoteValue);
+      quoteValue: quoteValue,
+      truck: truck);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -92,7 +97,20 @@ class PoLine {
         'quoteValue': quoteValue,
         'currencyValue': 0,
         'actualAmount': 0,
+        // null = the PO's truck; the server fills it in (change po-bill-line-truck)
+        'truckRefid': truck?.id,
       };
+}
+
+/// The line's saved truck (`truckRefid`), or null when it is the document's own truck [top]: such a line follows the
+/// truck at the top when that is changed (change po-bill-line-truck).
+Option? lineTruck(Map<String, dynamic> l, Option? top, List<Option> trucks) {
+  final id = JsonRead.integer(JsonRead.field(l, 'truckRefid'));
+  if (id <= 0 || id == top?.id) return null;
+  for (final t in trucks) {
+    if (t.id == id) return t;
+  }
+  return Option(id, pick(l, const ['truckName']).isEmpty ? '#$id' : pick(l, const ['truckName']));
 }
 
 /// The purchase order being made or changed in the app (change `payable-po-create`): the web form's fields and rules.
@@ -167,7 +185,9 @@ class PoDraft {
     if (filled.isEmpty) p.add('Add at least one item');
     final noAccount = filled.where((l) => l.account == null).length;
     if (noAccount > 0) p.add('$noAccount item${noAccount == 1 ? '' : 's'} without an account');
-    if (filled.any((l) => l.qty < 0 || l.rate < 0 || l.taxPercent < 0)) p.add('Amounts cannot be below zero');
+    // A rate may be minus (a discount line such as LESS DISCOUNT -1,500); the PO total may not.
+    if (filled.any((l) => l.qty < 0 || l.taxPercent < 0)) p.add('Quantity and tax % cannot be below zero');
+    if ((total * 100).round() < 0) p.add('The total cannot be below 0 - the discount is more than the items');
     if (isNew && invoiceNo.trim().isNotEmpty && usedInvoiceNos.contains(invoiceNo.trim().toUpperCase())) {
       p.add('Invoice number ${invoiceNo.trim()} is already on another PO');
     }
@@ -278,6 +298,7 @@ class PoDraft {
             taxPercent: pickNumber(l, const ['taxPercent']),
             inventoryProductId: JsonRead.intOrNull(JsonRead.field(l, 'inventoryProductRefId')),
             quoteValue: pickNumber(l, const ['quoteValue']),
+            truck: lineTruck(l, find(trucks, 'truckRefid', ''), trucks),
           ),
       ],
     );

@@ -1,21 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:maleva/features/ir_report/presentation/ir_report_button.dart';
+import 'package:maleva/features/warehouse_stock/warehouse_stock_bar.dart';
 import 'package:maleva/features/notifications/notification_bell.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:maleva/core/utils/app_globals.dart';
 import '../../work_tabs/work_tab_view.dart';
 import '../../work_tabs/work_tabs.dart';
 import 'package:maleva/features/auth/presentation/mode_switch_button.dart';
-import 'package:maleva/core/colors/colors.dart' as colour;
-import '../../../../core/bluetooth/view/Bluetooth_tab.dart';
 import '../../../../core/colors/colors.dart';
-import '../../../../core/models/model.dart';
 import '../../../../menu/menulist.dart';
 import '../../common_tabs/saleorderview/view/saleorderview_tab.dart';
 import '../bloc/boarding_bloc.dart';
 import '../bloc/boarding_state.dart';
 import 'package:maleva/core/widgets/custom_app_bar.dart';
-import 'package:maleva/core/models/shared/barcode_print_model.dart';
-import 'package:maleva/core/utils/auth_helper.dart';
+import 'package:maleva/core/widgets/app_bar_more_menu.dart';
 
 
 class BoardingMobileDashboard extends StatelessWidget {
@@ -34,6 +31,8 @@ class BoardingMobileDashboard extends StatelessWidget {
       drawer: const Menulist(),
       body: Column(
         children: [
+          // Warehouse Stock In for boarding officers (owner 2026-11-26)
+          WarehouseStockBar(isTablet: isTablet),
           _buildTabBar(isTablet),
           Expanded(child: _buildTabBarView(context)),
         ],
@@ -49,6 +48,8 @@ class BoardingMobileDashboard extends StatelessWidget {
       actions: [
         // the bell: unread notices and open vessel alerts (vessel-master-and-ptp-schedule)
         NotificationBellButton(isTablet: isTablet),
+        // owner 2026-12-09: Incident Reports on every role's home
+        IrReportButton(isTablet: isTablet),
         // Office mode -> Driver mode for an employee who also drives
         ModeSwitchButton(isTablet: isTablet),
         IconButton(
@@ -57,28 +58,8 @@ class BoardingMobileDashboard extends StatelessWidget {
           onPressed: () => Navigator.push(context,
               MaterialPageRoute(builder: (_) => Saleorderview())),
         ),
-        IconButton(
-          icon: Icon(Icons.bluetooth_audio,
-              size: isTablet ? 28 : 25, ),
-          onPressed: () => Navigator.push(context,
-              MaterialPageRoute(builder: (_) => BluetoothPage())),
-        ),
-        IconButton(
-          icon: Icon(Icons.print,
-              size: isTablet ? 28 : 25, ),
-          onPressed: () async {
-            await printdata([
-              BarcodePrintModel("MALEVA", "SHIPNAME", "SHIPNAME",
-                  "B0005000", "2025-05-04", "WESTPORT", "WESTPORT", "(1/3)")
-            ],
-    );
-  },
-        ),
-        IconButton(
-          icon: Icon(Icons.exit_to_app,
-              size: isTablet ? 32 : 30, color: colour.topAppBarColor),
-          onPressed: () => AuthHelper.logout(context),
-        ),
+        // Bluetooth printer, test print, Logout in a ⋮ menu so the bar fits a phone (owner 2026-12-04)
+        AppBarMoreMenu(isTablet: isTablet),
         if (isTablet) const SizedBox(width: 8),
       ],
     );

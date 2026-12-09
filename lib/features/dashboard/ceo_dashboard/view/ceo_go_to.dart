@@ -5,15 +5,21 @@ import 'package:maleva/core/theme/palette.dart';
 import 'package:maleva/core/theme/tokens.dart';
 import 'package:maleva/core/utils/app_globals.dart';
 import 'package:maleva/core/widgets/custom_app_bar.dart';
+import 'package:maleva/features/ask_maleva/ask_maleva_page.dart';
+import 'package:maleva/features/cs_job_board/cs_board_page.dart';
+import 'package:maleva/features/customer_master/customer_master_tab.dart';
+import 'package:maleva/features/customer_master/slowing/customer_slowing_page.dart';
 import 'package:maleva/features/dashboard/common_tabs/vesselplanningweb/view/vesselplanningweb_tab.dart';
 import 'package:maleva/features/ir_report/presentation/pages/ir_report_tab.dart';
 import 'package:maleva/features/mail_monitor/report/mail_response_tab.dart';
 import 'package:maleva/features/mail_monitor/view/mail_monitor_tab.dart';
 import 'package:maleva/features/planning/plans/view/plans_page.dart';
+import 'package:maleva/features/tr_job_target/tr_job_target_page.dart';
+import 'package:maleva/features/vessel_schedule/vessel_schedule_tab.dart';
 import 'package:maleva/features/truck_location/presentation/truck_location_routes.dart';
 
 /// One button of the CEO screen's quick access row (owner 2026-10-19: Truck Planning, Truck Location, Vessel Planning,
-/// Incident Report and Mail Monitor, as the web Super Admin quick access).
+/// Incident Report and Mail Monitor, as the web Super Admin quick access; Customer Master added first 2026-11-06).
 class CeoGoTo {
   const CeoGoTo({required this.id, required this.label, required this.caption, required this.icon, required this.color,
       required this.open, this.live = false});
@@ -39,6 +45,48 @@ MenuMasterModel? _menuEntry(String formText) {
 /// the Super Admin Overview open them.
 List<CeoGoTo> ceoGoToPlaces() => [
       CeoGoTo(
+        id: 'ask_maleva',
+        label: 'Ask Maleva',
+        caption: 'Ask in English, Malay or Tamil',
+        icon: Icons.auto_awesome_rounded,
+        color: const Color(0xFF7C3AED),
+        open: (c) => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const AskMalevaPage())),
+      ),
+      // the CS Job Board, as on the web Super Admin bar (owner 2026-11-20)
+      CeoGoTo(
+        id: 'cs_job_board',
+        label: 'CS Job Board',
+        caption: "Every CS person's sheet, open and closed jobs",
+        icon: Icons.view_agenda_outlined,
+        color: const Color(0xFF0284C7),
+        open: (c) => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const CsJobBoardPage())),
+      ),
+      CeoGoTo(
+        id: 'customer_master',
+        label: 'Customer Master',
+        caption: 'Customers, jobs and what they owe',
+        icon: Icons.groups_rounded,
+        color: const Color(0xFF2563EB),
+        open: (c) => Navigator.push(c, MaterialPageRoute<void>(
+            builder: (_) => const CeoPlainPage(title: 'Customer Master', child: CustomerMasterTab()))),
+      ),
+      CeoGoTo(
+        id: 'customer_slowing',
+        label: 'Booking Less',
+        caption: 'Customers below their normal jobs',
+        icon: Icons.trending_down_rounded,
+        color: const Color(0xFFD92D20),
+        open: (c) => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const CustomerSlowingPage())),
+      ),
+      CeoGoTo(
+        id: 'tr_job_target',
+        label: 'TR Job Target',
+        caption: 'TR jobs on the plans against the target',
+        icon: Icons.track_changes_rounded,
+        color: const Color(0xFF0D9488),
+        open: (c) => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => const TrJobTargetPage())),
+      ),
+      CeoGoTo(
         id: 'truck_planning',
         label: 'Truck Planning',
         caption: 'Plans by day and truck',
@@ -57,7 +105,7 @@ List<CeoGoTo> ceoGoToPlaces() => [
       ),
       CeoGoTo(
         id: 'vessel_planning',
-        label: 'Vessel Planning',
+        label: 'Cargo Clearance',
         caption: 'Vessels, ETA and boarding',
         icon: Icons.directions_boat_rounded,
         color: const Color(0xFF0891B2),
@@ -75,6 +123,15 @@ List<CeoGoTo> ceoGoToPlaces() => [
             ),
           );
         },
+      ),
+      CeoGoTo(
+        id: 'vessel_schedule',
+        label: 'Vessel Schedule',
+        caption: 'ETA, ETB, ETD and jobs to see',
+        icon: Icons.anchor_rounded,
+        color: const Color(0xFF0E7490),
+        open: (c) => Navigator.push(c, MaterialPageRoute<void>(
+            builder: (_) => const CeoPlainPage(title: 'Vessel Schedule', child: VesselScheduleTab()))),
       ),
       CeoGoTo(
         id: 'incident_report',
@@ -99,10 +156,13 @@ List<CeoGoTo> ceoGoToPlaces() => [
 /// The quick access row (web `SuperAdminQuickAccess`): one rounded button per place, always visible, a coloured
 /// icon and the name, a red LIVE badge on the live ones; scrolls sideways on a narrow phone.
 class CeoQuickAccess extends StatelessWidget {
-  const CeoQuickAccess({super.key, this.places});
+  const CeoQuickAccess({super.key, this.places, this.padding});
 
   /// For tests; the app shows [ceoGoToPlaces].
   final List<CeoGoTo>? places;
+
+  /// Around the row; default is the page gutter.
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -113,7 +173,7 @@ class CeoQuickAccess extends StatelessWidget {
       height: 40,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.fromLTRB(isTablet ? 20 : 12, 8, isTablet ? 20 : 12, 0),
+        padding: padding ?? EdgeInsets.fromLTRB(isTablet ? 20 : 12, 8, isTablet ? 20 : 12, 0),
         itemCount: list.length,
         separatorBuilder: (_, __) => const SizedBox(width: 6),
         itemBuilder: (context, i) => _QuickButton(place: list[i]),
@@ -131,7 +191,7 @@ class _QuickButton extends StatelessWidget {
   Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
         Material(
           color: AppTokens.surfaceCard,
-          shape: const StadiumBorder(side: BorderSide(color: Palette.grey300)),
+          shape: const StadiumBorder(side: BorderSide(color: Color(0xFFE2E8F0))), // web slate-200
           elevation: 0.5,
           shadowColor: Colors.black26,
           child: InkWell(

@@ -1,0 +1,6 @@
+- [x] 1. `picName` on `VesselPlanningWebModel`; `VesselChangesApi.forJobs` + `EtaCheck`
+- [x] 2. `models/clearance_rules.dart` (groups, ports, days, changed-time text, done, now) with unit tests
+- [x] 3. View pieces in `view/clearance/` (controls, vessel header, job row, job sheet, save bar)
+- [x] 4. Screen rebuilt on them; filter panel behind the Filter chip; Plan order view keeps drag reorder
+- [x] 5. Analyzer clean on the changed files (no errors or warnings; style hints only); unit and widget tests pass (57 in the screen and vessel-changes folders)
+- [ ] 6. Owner: device test on Android and iPhone

@@ -76,7 +76,7 @@ class _AdminDashboardState extends State<NewAdminDashboard> with SingleTickerPro
   final bool _superAdmin = mailMonitorAllowed(const PreferencesAppSession().roleId);
 
   /// Only the CEO gets the SO tab and sale order numbers (change ceo-only-sale-order-numbers).
-  final bool _ceo = signedInIsCeo();
+  final bool _ceo = signedInSeesSaleOrderNumbers();
 
   @override
   void initState() {

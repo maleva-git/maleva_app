@@ -12,6 +12,7 @@ import '../data/ceo_analytics_models.dart';
 import 'ceo_charts.dart';
 import 'ceo_details_sheet.dart';
 import 'ceo_widgets.dart';
+import 'ceo_look.dart';
 
 /// One part of the overview as an [AreaState] for [AreaBody]: loading or the load's error while there is
 /// no overview yet; "did not load" when the answer came without that part.
@@ -43,7 +44,7 @@ class ExpensesSection extends StatelessWidget {
   Widget build(BuildContext context) {
     const accent = CeoAccent.expenses;
     final e = state.overview?.expenses;
-    return AccentPanel(
+    return CeoPanel(
       title: 'Expenses',
       subtitle: e == null ? 'Purchase orders by category' : '${ceoCount(e.count)} purchase orders · ${Fmt.rm(e.total)}',
       icon: Icons.receipt_long_rounded,
@@ -111,7 +112,7 @@ class CashSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const accent = CeoAccent.cash;
-    return AccentPanel(
+    return CeoPanel(
       title: 'Cash',
       subtitle: 'Receivable vs payable, by age',
       icon: Icons.account_balance_wallet_rounded,
@@ -133,11 +134,14 @@ class CashSection extends StatelessWidget {
                   sub: net >= 0 ? 'owed to us' : 'we owe more',
                   color: net >= 0 ? Palette.greenEco : Palette.rose),
             ]),
+            const CeoSubheading('By age', hint: 'Tap a bar'),
+            CeoAgeingChart(
+                key: const Key('ceo_cash_ageing_chart'), receivable: c.receivableAgeing, payable: c.payableAgeing),
             const CeoSubheading('Receivable · days since invoice'),
             MoneySplitBar(
               labels: [for (final b in c.receivableAgeing) b.label],
               amounts: [for (final b in c.receivableAgeing) b.amount],
-              colors: CeoAccent.ageing,
+              colors: CeoChartColors.receivableRamp,
             ),
             if (c.hasForeignReceivable) ...[
               const CeoSubheading('Receivable by currency', hint: 'in RM at today\'s rate'),
@@ -147,7 +151,7 @@ class CashSection extends StatelessWidget {
             MoneySplitBar(
               labels: [for (final b in c.payableAgeing) b.label],
               amounts: [for (final b in c.payableAgeing) b.amount],
-              colors: CeoAccent.ageing,
+              colors: CeoChartColors.payableRamp,
             ),
             const SizedBox(height: 12),
             StatTile(

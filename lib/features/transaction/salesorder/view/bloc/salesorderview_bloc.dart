@@ -63,6 +63,7 @@ class SalesOrderViewBloc extends Bloc<SalesOrderViewEvent, SalesOrderViewState> 
           'Id': s.custId,
           'Employeeid': leEmpRefId,
           'Statusid': s.statusId,
+          'HandledById': s.handledById,
           'completestatusnotshow': false,
           'Search': s.txtJobNo.isNotEmpty ? s.txtJobNo : null,
           'Offvesselname': s.txtOffVessel.isNotEmpty ? s.txtOffVessel : null,
@@ -143,6 +144,16 @@ class SalesOrderViewBloc extends Bloc<SalesOrderViewEvent, SalesOrderViewState> 
     on<ViewEmployeeCleared>((event, emit) {
       if (state is! SalesOrderViewLoaded) return;
       emit((state as SalesOrderViewLoaded).copyWith(txtEmployee: '', empId: 0));
+    });
+
+    on<ViewHandledBySelected>((event, emit) {
+      if (state is! SalesOrderViewLoaded) return;
+      emit((state as SalesOrderViewLoaded).copyWith(txtHandledBy: event.name, handledById: event.id));
+    });
+
+    on<ViewHandledByCleared>((event, emit) {
+      if (state is! SalesOrderViewLoaded) return;
+      emit((state as SalesOrderViewLoaded).copyWith(txtHandledBy: '', handledById: 0));
     });
 
     on<ViewStatusSelected>((event, emit) {

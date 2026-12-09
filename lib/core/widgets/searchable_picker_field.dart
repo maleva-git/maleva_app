@@ -117,9 +117,7 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
     final query = _query.trim().toLowerCase();
     final visible = query.isEmpty
         ? widget.items
-        : widget.items
-            .where((item) => widget.itemLabel(item).toLowerCase().contains(query))
-            .toList();
+        : widget.items.where((item) => widget.itemLabel(item).toLowerCase().contains(query)).toList();
     final media = MediaQuery.of(context);
 
     return Container(
@@ -171,31 +169,31 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
                       padding: const EdgeInsets.all(32),
                       child: Text('No matches', style: AppTypography.bodyMedium()),
                     )
-                  : ListView.separated(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-                      itemCount: visible.length,
-                      separatorBuilder: (_, __) =>
-                          const Divider(height: 1, color: AppTokens.surfaceBorder),
-                      itemBuilder: (context, index) {
-                        final item = visible[index];
-                        final isSelected = item == widget.selected;
-                        return ListTile(
-                          dense: true,
-                          title: Text(
-                            widget.itemLabel(item),
-                            style: AppTypography.bodyLarge(
-                              color: isSelected
-                                  ? AppTokens.brandPrimary
-                                  : AppTokens.textPrimary,
+                  // A Material for the rows' tap ripple, which the sheet's white box would hide.
+                  : Material(
+                      type: MaterialType.transparency,
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                        itemCount: visible.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1, color: AppTokens.surfaceBorder),
+                        itemBuilder: (context, index) {
+                          final item = visible[index];
+                          final isSelected = item == widget.selected;
+                          return ListTile(
+                            dense: true,
+                            title: Text(
+                              widget.itemLabel(item),
+                              style: AppTypography.bodyLarge(
+                                color: isSelected ? AppTokens.brandPrimary : AppTokens.textPrimary,
+                              ),
                             ),
-                          ),
-                          trailing: isSelected
-                              ? const Icon(Icons.check_rounded, color: AppTokens.brandPrimary)
-                              : null,
-                          onTap: () => Navigator.of(context).pop(item),
-                        );
-                      },
+                            trailing:
+                                isSelected ? const Icon(Icons.check_rounded, color: AppTokens.brandPrimary) : null,
+                            onTap: () => Navigator.of(context).pop(item),
+                          );
+                        },
+                      ),
                     ),
             ),
           ],

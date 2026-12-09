@@ -16,6 +16,7 @@ class SaleOrderEdit {
     required this.pickups,
     required this.deliveries,
     required this.forwarding,
+    this.seaFreight = const {},
   });
 
   factory SaleOrderEdit.fromJava(Map<String, dynamic> data) => SaleOrderEdit(
@@ -24,6 +25,7 @@ class SaleOrderEdit {
         pickups: JsonRead.listOfMaps(data['pickupDetails']),
         deliveries: JsonRead.listOfMaps(data['deliveryDetails']),
         forwarding: JsonRead.listOfMaps(data['forwardingDetails']),
+        seaFreight: JsonRead.map(data['seaFreight']),
       );
 
   final Map<String, dynamic> master;
@@ -40,6 +42,9 @@ class SaleOrderEdit {
 
   /// The React form's forwarding legs (`SaleOrderForwarding`); the screens use the master columns.
   final List<Map<String, dynamic>> forwarding;
+
+  /// Sea freight jobs: `{ready, freightLoad, cbm, containers}` (change sea-freight-fcl-lcl); empty from an older backend.
+  final Map<String, dynamic> seaFreight;
 
   int get id => JsonRead.integer(master['id']);
   int get jobMasterRefId => JsonRead.integer(master['jobMasterRefId']);
@@ -164,6 +169,8 @@ class SaleOrderApi {
       String? oeta,
       String? oetb,
       String? oetd,
+      String? loadVesselStatus,
+      String? offVesselStatus,
       required List<int> loadingOfficers,
       required List<int> offOfficers}) async {
     int slot(List<int> l, int i) => i < l.length ? l[i] : 0;
@@ -180,6 +187,9 @@ class SaleOrderApi {
         if (oeta != null) 'oeta': oeta,
         if (oetb != null) 'oetb': oetb,
         if (oetd != null) 'oetd': oetd,
+        // Vessel Status: not sent keeps the job's value, '' clears it
+        if (loadVesselStatus != null) 'loadVesselStatus': loadVesselStatus,
+        if (offVesselStatus != null) 'offVesselStatus': offVesselStatus,
         'loadingOfficer1': slot(loadingOfficers, 0),
         'loadingOfficer2': slot(loadingOfficers, 1),
         'loadingOfficer3': slot(loadingOfficers, 2),

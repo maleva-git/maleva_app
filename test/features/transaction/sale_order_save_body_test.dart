@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maleva/core/models/shared/sale_edit_detail_model.dart';
 import 'package:maleva/core/enquiry/enquiry_api.dart';
+import 'package:maleva/features/transaction/salesorder/add/bloc/boat_or_berth.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/sale_order_save_body.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/salesorderadd_state.dart';
 
@@ -28,6 +29,42 @@ SalesOrderAddLoaded form({int editId = 0, Map<String, dynamic> loaded = const {}
 
 /// The Java `SaleOrderDTO` the Sale Order form saves (change sale-order-on-shared-java-api).
 void main() {
+  group('vessel status (change sale-order-vessel-status)', () {
+    test('each side goes into the body as picked; nothing picked is saved empty', () {
+      final body = saleOrderSaveBody(form().copyWith(loadVesselStatus: 'PUMPING', offVesselStatus: 'BOAT SUPPLY'),
+          companyId: 6, employeeId: 0);
+      expect(body['loadVesselStatus'], 'PUMPING');
+      expect(body['offVesselStatus'], 'BOAT SUPPLY');
+
+      final empty = saleOrderSaveBody(form(), companyId: 6, employeeId: 0);
+      expect(empty['loadVesselStatus'], '');
+      expect(empty['offVesselStatus'], '');
+    });
+  });
+
+  group('berth or boat (change sale-order-web-parity)', () {
+    test('both sides go into the body; a side that is not by boat is saved with no boat name', () {
+      final body = saleOrderSaveBody(
+          form().copyWith(loadBy: 'BOAT', boatName: 'AGENT', offLoadBy: 'BERTH', offBoatName: 'MALEVA'),
+          companyId: 6,
+          employeeId: 0);
+
+      expect(body['loadBy'], 'BOAT');
+      expect(body['boatName'], 'AGENT');
+      expect(body['offLoadBy'], 'BERTH');
+      expect(body['offBoatName'], '');
+    });
+
+    test('the form\'s own choice wins over what the order was loaded with', () {
+      final loaded = {'id': 40, 'loadBy': 'BOAT', 'boatName': 'MALEVA', 'offLoadBy': 'BOAT', 'offBoatName': 'AGENT'};
+      final body = saleOrderSaveBody(form(editId: 40, loaded: loaded).copyWith(loadBy: 'BERTH'), companyId: 6, employeeId: 0);
+
+      expect(body['loadBy'], 'BERTH');
+      expect(body['boatName'], '');
+      expect(body['offLoadBy'], '', reason: 'the form state is the truth, not the loaded copy');
+    });
+  });
+
   test('an update keeps what the form does not show and sends the job number back', () {
     // The Java update clears the boarding officers and the dates it is not sent, so the
     // loaded order goes back as it was under the form's own fields.
@@ -130,6 +167,14 @@ void main() {
       expect(body['oetd'], '2026-10-11T17:00:00');
     });
 
+    test('the Clearance Date goes as a day; empty clears it', () {
+      expect(saleOrderSaveBody(form().copyWith(clearanceDate: '2026-11-30'), companyId: 6, employeeId: 0)['clearanceDate'], '2026-11-30');
+      expect(saleOrderSaveBody(form(), companyId: 6, employeeId: 0)['clearanceDate'], '');
+      expect(clearanceDayOf('2026-11-30T00:00:00'), '2026-11-30');
+      expect(clearanceDayOf(''), '');
+      expect(clearanceDayText('2026-11-30'), '30-11-2026');
+    });
+
     test('the body has exactly today\'s keys (no vessel ids or links are added)', () {
       final body = saleOrderSaveBody(typed(), companyId: 6, employeeId: 7);
 
@@ -138,7 +183,10 @@ void main() {
         'jStatus', 'billType', 'saleDate', 'agentCompanyRefId', 'agentMasterRefId', 'oAgentCompanyRefId',
         'oAgentMasterRefId', 'remarks', 'doDescription', 'amount', 'grossAmount', 'taxAmount', 'coinage',
         'currencyValue', 'actualNetAmount', 'offvesselname', 'loadingvesselname', 'sPort', 'oPort', 'vessel',
-        'oVessel', 'commodity', 'cargo', 'eta', 'etb', 'etd', 'flighTime', 'oeta', 'oetb', 'oetd', 'awbNo',
+        'oVessel', 'commodity', 'cargo', 'eta', 'etb', 'etd', 'flighTime',
+        // berth or boat per side (change sale-order-web-parity)
+        'loadBy', 'boatName', 'offLoadBy', 'offBoatName', 'loadVesselStatus', 'offVesselStatus', 'clearanceDate',
+        'oeta', 'oetb', 'oetd', 'awbNo',
         'blCopy', 'quantity', 'totalWeight', 'truckSize', 'scn', 'lscn', 'ptw', 'sealbyRefid', 'sealbreakbyRefid',
         'sealbyRefid2', 'sealbreakbyRefid2', 'sealbyRefid3', 'sealbreakbyRefid3', 'boardingOfficerRefid',
         'boardingOfficer1Refid', 'boardingAmount', 'boardingAmount1', 'forwarding', 'forwarding2', 'forwarding3',

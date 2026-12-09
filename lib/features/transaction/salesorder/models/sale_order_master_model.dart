@@ -13,6 +13,8 @@ class SaleOrderMasterModel {
   String CustomerName;
   /// The customer's own customer (Daikin on a CIVA job); '' when the job has none.
   String EndCustomerName;
+  /// js3/js4: who handles the job (the Java list's `HandledByName`); '' before hb-01 or for an old finished job.
+  String HandledByName;
   String EmployeeName;
   String CashierName;
   String Remarks;
@@ -61,7 +63,7 @@ class SaleOrderMasterModel {
       this.Loadingvesselname,
       this.JobMasterRefId,
       this.NetAmt,
-      {this.isETASelected = false, this.EndCustomerName = ''}
+      {this.isETASelected = false, this.EndCustomerName = '', this.HandledByName = ''}
       );
 
   SaleOrderMasterModel.fromJson(Map<String, dynamic> json)
@@ -77,6 +79,7 @@ class SaleOrderMasterModel {
         SaleType = json['SaleType'] ?? '',
         CustomerName = json['CustomerName'] ?? '',
         EndCustomerName = json['EndCustomerName']?.toString() ?? '',
+        HandledByName = json['HandledByName']?.toString().trim() ?? '',
         EmployeeName = json['EmployeeName'] ?? '',
         CashierName = json['CashierName'] ?? '',
         Remarks = json['Remarks'] ?? '',
@@ -110,6 +113,7 @@ class SaleOrderMasterModel {
       'SaleType': SaleType,
       'CustomerName': CustomerName,
       'EndCustomerName': EndCustomerName,
+      'HandledByName': HandledByName,
       'EmployeeName': EmployeeName,
       'CashierName': CashierName,
       'Remarks': Remarks,
@@ -143,6 +147,7 @@ class SaleOrderMasterModel {
         SaleType = '',
         CustomerName = '',
         EndCustomerName = '',
+        HandledByName = '',
         EmployeeName = '',
         CashierName = '',
         Remarks = '',

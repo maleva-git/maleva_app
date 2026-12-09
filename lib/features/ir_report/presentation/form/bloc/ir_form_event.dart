@@ -9,12 +9,16 @@ sealed class IrFormEvent extends Equatable {
 
 /// Opens the form: blank for a new report, loaded when [reportId] is set.
 final class IrFormStarted extends IrFormEvent {
-  const IrFormStarted({this.reportId});
+  const IrFormStarted({this.reportId, this.driverId = 0});
 
   final int? reportId;
 
+  /// DriverMaster id of a driver login (the driver app); 0 in the office app.
+  /// A driver's new report starts with themselves as the driver and Transportation as the department.
+  final int driverId;
+
   @override
-  List<Object?> get props => [reportId];
+  List<Object?> get props => [reportId, driverId];
 }
 
 final class IrFormDateChanged extends IrFormEvent {
@@ -68,4 +72,24 @@ final class IrFormPartyChanged extends IrFormEvent {
 
 final class IrFormSubmitted extends IrFormEvent {
   const IrFormSubmitted();
+}
+
+/// Photos picked on the phone. A new report keeps them until it is saved; a saved report uploads them at once.
+final class IrFormPhotosPicked extends IrFormEvent {
+  const IrFormPhotosPicked(this.filePaths);
+
+  final List<String> filePaths;
+
+  @override
+  List<Object?> get props => [filePaths];
+}
+
+/// Drops a photo that is not uploaded yet.
+final class IrFormPhotoRemoved extends IrFormEvent {
+  const IrFormPhotoRemoved(this.filePath);
+
+  final String filePath;
+
+  @override
+  List<Object?> get props => [filePath];
 }

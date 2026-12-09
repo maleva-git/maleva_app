@@ -1,0 +1,19 @@
+- [x] 1. `VesselScheduleApi` + DI registration
+- [x] 2. Models and list logic (`vessel_schedule_models.dart`), cubit
+- [x] 3. `VesselScheduleTab`: search, filter chips, "to see" card with Seen, vessel cards
+- [x] 4. `VesselEditSheet` (times, quick shift, port time, order warning), `VesselHistorySheet`, `VesselJobsPage` (ticks, reason)
+- [x] 5. `JobTimeChangeMark` on the Sale Update card
+- [x] 6. Tab on the Admin dashboard, the Sales (Customer Service) dashboard, CEO quick access; their tests updated
+- [x] 7. Tests (models, tab, edit flow, mark) pass; analyzer clean on the new files
+- [ ] 8. Owner: device test on Android and iPhone after the backend with `vessel-entry` is deployed
+- [x] 9. SCN optional in the edit sheet (owner 2026-11-12)
+- [x] 10. Port filter (owner 2026-11-12): dropdown of the ports the rows use with counts and 'No port'; applied first, the chips' counts follow; tests pass
+- [x] 11. Job ETA warning (owner 2026-11-12): chip on the vessel card, list with Use in the edit sheet, filter 'Job ETA differs'; reads `etaDiffers` of the list; tests pass
+- [x] 12. ETA from - to (owner 2026-11-12): 'ETA dates' chip with a date range picker and clear; kept by own ETA, port ETA or a job's ETA (chip says why), 'Show N more near these dates (±7 days)'; tests pass (16)
+- [x] 13. Time picker always 24-hour (owner 2026-11-12), whatever the phone setting; times were already shown as 14:30
+- [x] 14. ETA dates also show vessels with no ETA (owner 2026-11-13), chip 'No ETA yet'; tests pass
+- [x] 15. Today / Next 3 days / This week also keep vessels with no ETA (owner 2026-11-13); tests pass
+- [x] 16. Sale date on each job of the jobs page (owner 2026-11-13), from `saleDate` of the job legs; tests pass
+- [x] 17. ETB follows ETA in the edit sheet (owner 2026-11-13): while ETB is empty or the same as the old ETA; tests pass (no new test for this rule)
+- [x] 18. Vessel status (owner 2026-11-14): read `statusName` and show it as a chip on the card; a save from the app sends no status so the server keeps it; changing it is web only for now; tests pass
+- [x] Boarding officers chip (owner 2026-11-16): `VesselRow.officerNames` from Java's `officers`, chip "ALI, RAJU · RM 30 each"; read only (the app's save sends no officers, so the server keeps them); test added (17), analyzer clean

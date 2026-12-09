@@ -27,9 +27,17 @@ The board SHALL calculate date-only Sunday-through-Saturday weeks and hint empty
 - **WHEN** Sunday has no typed location
 - **THEN** its hint is the truck last-known location; the hint is not a saved cell value.
 
+### Requirement: Done is per truck per day, as on the web
+
+Done SHALL be one tick per truck per day (`doneDays`), sent as `dayDoneTicks`. A day the truck is on a saved plan (`plannedDays`, read live from Planning) SHALL show as Done and locked. A Done truck SHALL stay on the list (green, still typeable) and come first for that day once saved. The week-level Done and "Show done" were removed on 2026-11-23, matching the web (removed there 2026-09-24); the app no longer sends `doneTicks`.
+
+#### Scenario: Planning day
+- **WHEN** a truck is on a saved plan for the selected day
+- **THEN** its tick shows Done with a lock, cannot be changed, and Fill day skips it.
+
 ### Requirement: Save only changed cells and done ticks
 
-Save All SHALL send changed trimmed cells and changed done ticks with week and session context, keeping edits made during an in-flight save unsaved when they differ from the returned saved data.
+Save All SHALL send changed trimmed cells and changed per-day done ticks with week and session context, keeping edits made during an in-flight save unsaved when they differ from the returned saved data.
 
 #### Scenario: Reverted edit
 - **WHEN** a location is edited back to its saved value ignoring surrounding whitespace

@@ -354,3 +354,52 @@ class VesselAlert {
 
   String get vesselText => voyage == null ? vesselName : '$vesselName $voyage';
 }
+
+/// One job leg against the port schedule, as `POST /api/vessel-changes/for-jobs` answers it: the job's own ETA /
+/// ETD (`current*`) and the port's (`port*`), and whether each differs.
+class EtaCheck {
+  const EtaCheck({
+    required this.saleOrderId,
+    required this.leg,
+    required this.vesselName,
+    this.currentEta,
+    this.portEta,
+    this.currentEtd,
+    this.portEtd,
+    this.etaDiffers = false,
+    this.etdDiffers = false,
+    this.portLabel,
+  });
+
+  factory EtaCheck.fromJava(Map<String, dynamic> json) => EtaCheck(
+        saleOrderId: JsonRead.integer(json['saleOrderId']),
+        leg: JsonRead.string(json['leg']).toUpperCase(),
+        vesselName: JsonRead.string(json['vesselName']),
+        currentEta: JsonRead.stringOrNull(json['currentEta']),
+        portEta: JsonRead.stringOrNull(json['portEta']),
+        currentEtd: JsonRead.stringOrNull(json['currentEtd']),
+        portEtd: JsonRead.stringOrNull(json['portEtd']),
+        etaDiffers: JsonRead.boolean(json['etaDiffers']),
+        etdDiffers: JsonRead.boolean(json['etdDiffers']),
+        portLabel: JsonRead.stringOrNull(json['portLabel']),
+      );
+
+  final int saleOrderId;
+
+  /// `LOADING` or `OFF`.
+  final String leg;
+  final String vesselName;
+  final String? currentEta;
+  final String? portEta;
+  final String? currentEtd;
+  final String? portEtd;
+  final bool etaDiffers;
+  final bool etdDiffers;
+
+  /// "PTP", "Westports" ...; null in older answers.
+  final String? portLabel;
+
+  bool get isLoading => leg == 'LOADING';
+
+  bool get differs => etaDiffers || etdDiffers;
+}

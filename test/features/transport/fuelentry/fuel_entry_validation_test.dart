@@ -37,6 +37,15 @@ void main() {
     });
   });
 
+  // the price rule was removed on 2026-11-23 (owner): a real receipt at any price saves
+  test('no price or litre limit: any numbers over 0 pass', () {
+    expect(FuelEntryValidation.form(liter: '317.796', amount: '1500'), isNull);
+    expect(FuelEntryValidation.form(liter: '400', amount: '120000'), isNull);
+    expect(FuelEntryValidation.form(liter: '900', amount: '100'), isNull);
+    expect(FuelEntryValidation.rate(liter: '400', amount: '1200'), 3.0);
+    expect(FuelEntryValidation.rate(liter: '', amount: '1200'), isNull);
+  });
+
   group('FuelEntryBloc save', () {
     late _MockApi api;
 

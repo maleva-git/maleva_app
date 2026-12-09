@@ -17,7 +17,7 @@ void main() {
 
   test('the places are the web quick access ones, in its order', () {
     expect([for (final p in ceoGoToPlaces()) p.label],
-        ['Truck Planning', 'Truck Location', 'Vessel Planning', 'Incident Report', 'Mail Monitor']);
+        ['Ask Maleva', 'CS Job Board', 'Customer Master', 'Booking Less', 'TR Job Target', 'Truck Planning', 'Truck Location', 'Cargo Clearance', 'Vessel Schedule', 'Incident Report', 'Mail Monitor']);
   });
 
   testWidgets('the quick access row shows every place as a button; a tap opens it', (tester) async {
@@ -33,7 +33,7 @@ void main() {
             live: p.live,
             open: (_) => opened.add(p.id)),
     ];
-    tester.view.physicalSize = const Size(1200, 400);
+    tester.view.physicalSize = const Size(2400, 400); // wide enough for every button; the row scrolls on a phone
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: CeoQuickAccess(places: places))));
@@ -44,7 +44,8 @@ void main() {
     expect(find.text('LIVE'), findsNWidgets(2)); // truck location and mail monitor
     await tester.tap(find.byKey(const Key('ceo_go_mail_monitor')));
     await tester.tap(find.byKey(const Key('ceo_go_truck_planning')));
-    expect(opened, ['mail_monitor', 'truck_planning']);
+    await tester.tap(find.byKey(const Key('ceo_go_customer_master')));
+    expect(opened, ['mail_monitor', 'truck_planning', 'customer_master']);
     expect(tester.takeException(), isNull);
   });
 
@@ -53,7 +54,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: CeoQuickAccess())));
-    expect(find.byKey(const Key('ceo_go_truck_planning')), findsOneWidget);
+    expect(find.byKey(const Key('ceo_go_ask_maleva')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
