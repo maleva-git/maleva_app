@@ -2,6 +2,7 @@ import 'package:maleva/core/models/shared/sale_edit_detail_model.dart';
 import 'package:maleva/core/quoted_prices/quoted_prices_api.dart';
 import 'package:maleva/core/utils/json_read.dart';
 import 'package:maleva/features/transaction/salesorder/add/bloc/boat_or_berth.dart';
+import 'package:maleva/core/finance/money_round.dart';
 
 /// TR fill from the quotation (change qp1-tr-fill; owner 2026-11-23). The same rules as the web's
 /// `quoted-prices/utils/trFill.ts` and `hooks/useTrQuoteFill.ts`: on a TR job the TRANSPORTATION line
@@ -144,7 +145,7 @@ TrFillAction? trFillAction(List<SaleEditDetailModel> lines, List<int> productIds
 /// amount, tax amount 0 - salesorderadd_bloc `_buildProduct`).
 SaleEditDetailModel withQtyRate(SaleEditDetailModel l, double qty, double rate) {
   final net = qty * rate;
-  final amount = double.parse((l.TaxPercent != 0 ? net + net * l.TaxPercent / 100 : net).toStringAsFixed(2));
+  final amount = roundMoney(l.TaxPercent != 0 ? net + net * l.TaxPercent / 100 : net);
   return SaleEditDetailModel(l.Id, l.SDId, l.SaleOrderMasterRefId, l.ItemMasterRefId, l.MRP, l.PurchaseRate, qty,
       l.DiscPer, l.DiscAmount, l.LandingCost, l.TaxPercent, l.TaxAmount, rate, l.NetSalesRate, amount, l.ProductCode,
       l.ProductName, l.UOM, amount, l.CurrencyValue);

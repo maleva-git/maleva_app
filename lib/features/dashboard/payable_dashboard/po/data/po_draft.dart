@@ -2,6 +2,7 @@ import 'package:maleva/core/utils/json_read.dart';
 import 'package:maleva/core/widgets/ui/formats.dart';
 
 import '../../records/data/payable_record.dart';
+import 'package:maleva/core/finance/money_round.dart';
 
 /// A choice in a list (supplier, account, term, truck…): id and the name people see.
 class Option {
@@ -29,7 +30,7 @@ const poStatuses = ['ASSIGNED', 'RECEIPT RECEIVED', 'RECEIPT UPLOADED', 'INVOICE
 /// The expense types offered when the company has none saved yet (web `constants.ts`).
 const poDefaultDescriptions = ['BREAKDOWN', 'REPAIR', 'SERVICE', 'SPARE PARTS'];
 
-double _r2(double v) => (v * 100).roundToDouble() / 100;
+double _r2(double v) => roundMoney(v); // half-up, same as backend + web
 
 /// One PO line: a GL account (the web calls it "product"), what it is for, qty × rate + tax.
 class PoLine {

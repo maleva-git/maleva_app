@@ -3,16 +3,12 @@ import 'package:maleva/core/widgets/ui/formats.dart';
 
 import '../../po/data/po_draft.dart';
 import '../../records/data/payable_record.dart';
+import 'package:maleva/core/finance/money_round.dart' as money_round;
 
 /// Petty cash money rules (change `payable-pettycash-form`), the web's `utils/pettyCashBalance.ts`.
 
 /// Two decimals, half away from zero, without the 1.005 → 1.00 float slip; never "-0.00".
-double roundMoney(double value) {
-  if (!value.isFinite) return 0;
-  final sign = value < 0 ? -1 : 1;
-  final r = sign * (value.abs() * 100 + 2.220446049250313e-14).round() / 100;
-  return r == 0 ? 0 : r;
-}
+double roundMoney(double value) => money_round.roundMoney(value);
 
 /// A typed or wire amount as a number; blanks and non-numbers count as 0.
 double moneyOf(Object? value) {

@@ -23,6 +23,7 @@ import 'package:maleva/features/transaction/salesorder/add/bloc/boat_or_berth.da
 import 'package:maleva/features/transaction/salesorder/add/bloc/tr_quote_fill.dart';
 import 'package:maleva/core/quoted_prices/quoted_prices_api.dart';
 import 'dart:async';
+import 'package:maleva/core/finance/money_round.dart';
 
 class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
   final BuildContext context;
@@ -912,14 +913,14 @@ class SalesOrderAddBloc extends Bloc<SalesOrderAddEvent, SalesOrderAddState> {
     for (var p in s.productViewList) { producttotal += p.Amount; taxTotal += p.TaxAmount; }
 
     final grossAmt = producttotal + taxTotal;
-    final coinage = double.parse((grossAmt.roundToDouble() - grossAmt).abs().toStringAsFixed(2));
+    final coinage = roundMoney((grossAmt.roundToDouble() - grossAmt).abs());
 
     return s.copyWith(
-      txtProductAmount: amt.toStringAsFixed(2),
-      totalAmount: double.parse(producttotal.toStringAsFixed(2)),
+      txtProductAmount: roundMoney(amt).toStringAsFixed(2),
+      totalAmount: roundMoney(producttotal),
       taxAmount: taxTotal,
       coinage: coinage,
-      actualAmount: double.parse((producttotal * s.currencyValue).toStringAsFixed(2)),
+      actualAmount: roundMoney(producttotal * s.currencyValue),
     );
   }
 

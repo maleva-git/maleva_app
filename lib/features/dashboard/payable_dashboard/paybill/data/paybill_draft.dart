@@ -3,8 +3,9 @@ import 'package:maleva/core/widgets/ui/formats.dart';
 
 import '../../po/data/po_draft.dart';
 import '../../records/data/payable_record.dart';
+import 'package:maleva/core/finance/money_round.dart';
 
-double _r2(double v) => (v * 100).roundToDouble() / 100;
+double _r2(double v) => roundMoney(v); // half-up, same as backend + web
 
 /// Pay bill statuses (web `paymentStatusOptions` without the empty one; the web requires a status).
 const payBillStatuses = ['SEND FOR APPROVAL', 'PENDING DOCUMENTS', 'ACCEPETED', 'REJECTED', 'COMPLETED'];

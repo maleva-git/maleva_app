@@ -3,6 +3,7 @@ import 'package:maleva/core/utils/json_read.dart';
 import '../../po/data/po_draft.dart';
 import '../../records/data/payable_record.dart';
 import 'bill_draft.dart';
+import 'package:maleva/core/finance/money_round.dart';
 
 /// What the AI read from a bill photo.
 class BillAiResult {
@@ -91,12 +92,12 @@ BillAiResult applyBillExtraction(Map<String, dynamic> ai, BillDraft base,
     var rate = pickNumber(l, const ['unitPrice']);
     if (rate <= 0) rate = (pickNumber(l, const ['amount']) - tax) / qty;
     var taxPct = pickNumber(l, const ['taxPercent']);
-    if (taxPct <= 0 && tax > 0 && qty * rate > 0) taxPct = (tax / (qty * rate) * 100 * 100).roundToDouble() / 100;
+    if (taxPct <= 0 && tax > 0 && qty * rate > 0) taxPct = roundMoney(tax / (qty * rate) * 100);
     d.lines.add(PoLine(
       account: account(l),
       remarks: pick(l, const ['description']).toUpperCase(),
       qty: qty,
-      rate: (rate * 100).roundToDouble() / 100,
+      rate: roundMoney(rate),
       taxPercent: taxPct,
     ));
   }

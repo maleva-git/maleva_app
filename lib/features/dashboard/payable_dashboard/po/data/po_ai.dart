@@ -2,6 +2,7 @@ import 'package:maleva/core/utils/json_read.dart';
 
 import '../../records/data/payable_record.dart';
 import 'po_draft.dart';
+import 'package:maleva/core/finance/money_round.dart';
 
 /// What the AI read: the filled draft, warnings to show, and supplier candidates when none matched.
 class PoAiResult {
@@ -115,13 +116,13 @@ PoAiResult applyPoExtraction(
     if (rate <= 0) rate = (pickNumber(l, const ['amount']) - tax) / qty;
     final base = qty * rate;
     var taxPct = pickNumber(l, const ['taxPercent']);
-    if (taxPct <= 0 && tax > 0 && base > 0) taxPct = (tax / base * 100 * 100).roundToDouble() / 100;
+    if (taxPct <= 0 && tax > 0 && base > 0) taxPct = roundMoney(tax / base * 100);
     d.lines.add(PoLine(
       account: account(l),
       remarks: pick(l, const ['description']),
       serialNo: pick(l, const ['serialNo']),
       qty: qty,
-      rate: (rate * 100).roundToDouble() / 100,
+      rate: roundMoney(rate),
       taxPercent: taxPct,
     ));
   }

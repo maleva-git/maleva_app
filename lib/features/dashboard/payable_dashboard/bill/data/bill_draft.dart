@@ -3,8 +3,9 @@ import 'package:maleva/core/widgets/ui/formats.dart';
 
 import '../../po/data/po_draft.dart';
 import '../../records/data/payable_record.dart';
+import 'package:maleva/core/finance/money_round.dart';
 
-double _r2(double v) => (v * 100).roundToDouble() / 100;
+double _r2(double v) => roundMoney(v); // half-up, same as backend + web
 
 /// The bill statuses of the web form (`features/bills`): Completed (the default) or Cancel.
 const billStatuses = ['Completed', 'Cancel'];
@@ -68,9 +69,10 @@ class BillDraft {
   /// Rows the web sends: those with an account.
   List<PoLine> get accountLines => lines.where((l) => l.account != null).toList();
 
-  /// The web adds qty × rate + tax over the rows and rounds once.
-  double get total => _r2(accountLines.fold(0.0, (s, l) => s + l.qty * l.rate + l.qty * l.rate * l.taxPercent / 100));
-  double get taxTotal => _r2(accountLines.fold(0.0, (s, l) => s + l.qty * l.rate * l.taxPercent / 100));
+  /// The sum of the rows as saved: each row's tax and amount rounded half-up to the sen first (per-line rule,
+  /// sprint A1 2026-12-14; the web's `computeBillTotals` does the same), so the total always equals its rows.
+  double get total => _r2(accountLines.fold(0.0, (s, l) => s + _r2(l.qty * l.rate + _r2(l.qty * l.rate * l.taxPercent / 100))));
+  double get taxTotal => _r2(accountLines.fold(0.0, (s, l) => s + _r2(l.qty * l.rate * l.taxPercent / 100)));
 
   /// The web's checks in order (`hooks/useBillSave.ts`). [invoiceUsed]: a new bill's invoice no. is on another bill;
   /// [paid]: what is already paid on this bill (edit), which the total may not go below.

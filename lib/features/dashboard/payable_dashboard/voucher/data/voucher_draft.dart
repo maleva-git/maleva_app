@@ -3,8 +3,9 @@ import 'package:maleva/core/widgets/ui/formats.dart';
 
 import '../../po/data/po_draft.dart';
 import '../../records/data/payable_record.dart';
+import 'package:maleva/core/finance/money_round.dart';
 
-double _r2(double v) => (v * 100).roundToDouble() / 100;
+double _r2(double v) => roundMoney(v); // half-up, same as backend + web
 
 /// The voucher statuses of the web form (`constants/formOptions.ts`); '' is saved by the server as SEND FOR APPROVAL.
 /// The stored spelling ACCEPETED is kept.

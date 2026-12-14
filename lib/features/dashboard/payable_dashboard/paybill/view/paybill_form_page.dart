@@ -18,6 +18,7 @@ import '../../records/view/record_style.dart';
 import '../../voucher/data/voucher_draft.dart' show voucherDefaultHeads;
 import '../data/paybill_api.dart';
 import '../data/paybill_draft.dart';
+import 'package:maleva/core/finance/money_round.dart';
 
 /// Pay a supplier's bills on the phone (change `payable-paybill-form`): 1 Supplier · 2 Bills · 3 Check & save.
 /// The supplier's open bills load with their balances; the person puts an amount on each (or Pay all).
@@ -486,7 +487,7 @@ class _PayBillFormPageState extends State<PayBillFormPage> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
       builder: (_) => _AmountSheet(row: r),
     );
-    if (value != null) setState(() => r.amount = (value * 100).roundToDouble() / 100);
+    if (value != null) setState(() => r.amount = roundMoney(value));
   }
 
   List<Widget> _stepCheck() {
