@@ -29,11 +29,11 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Pinned to the Flutter version used on the owner's Mac.
       - name: Set up Flutter 3.47.5
-        uses: subosito/flutter-action@v2.23.0
+        uses: subosito/flutter-action@v2.24.0
         with:
           channel: stable
           flutter-version: "3.47.5"
